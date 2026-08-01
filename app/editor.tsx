@@ -1,0 +1,1565 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { MaterialIcons } from '@expo/vector-icons';
+import { colors, spacing, borderRadius } from '@/constants/theme';
+import { WaveformTimeline } from '@/components/editor/WaveformTimeline';
+import { AICleanPanel } from '@/components/editor/AICleanPanel';
+import { EffectsRack } from '@/components/editor/EffectsRack';
+import { RegionEffectsPanel, REGION_EFFECTS_LIST } from '@/components/editor/RegionEffectsPanel';
+import { QRSyncModal } from '@/components/editor/QRSyncModal';
+import { EqualizerModal } from '@/components/editor/EqualizerModal';
+import { LevelsMenu, LEVELS_TOOLS } from '@/components/editor/LevelsMenu';
+import { useAudioEditor } from '@/hooks/useAudioEditor';
+import { useAutosave } from '@/hooks/useAutosave';
+import { useTimeline, MOCK_MARKERS, ImportMode, DuplicateOffset, DuplicateChainMode, SelectionPreset } from '@/hooks/useTimeline';
+import { useChainTemplates } from '@/hooks/useChainTemplates';
+import { useAlert } from '@/template';
+import { useLanguage } from '@/hooks/useLanguage';
+
+interface OpenFile {
+  id: string;
+  title: string;
+  duration: number;
+  isDirty: boolean;
+}
+
+export default function EditorScreen() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { showAlert } = useAlert();
+  const { t } = useLanguage();
+  const params = useLocalSearchParams<{
+    id?: string;
+    title?: string;
+    duration?: string;
+    detections?: string;
+    preset?: string;
+  }>();
+  const sessionTitle = params.title || 'Session_2026-05-28_01';
+  const sessionDuration = params.duration ? parseInt(params.duration, 10) : 120;
+
+  const {
+    aiState,
+    isProcessing,
+    processProgress,
+    processAudio,
+    rateSatisfaction,
+    updatePreference,
+    toggleAutoMode,
+  } = useAudioEditor();
+
+  const timeline = useTimeline(sessionDuration);
+  const chainTemplates = useChainTemplates();
+
+  const [openFiles, setOpenFiles] = useState<OpenFile[]>([
+    { id: params.id || 'file_1', title: sessionTitle, duration: sessionDuration, isDirty: false },
+  ]);
+  const [activeFileId, setActiveFileId] = useState<string>(openFiles[0].id);
+
+  const performAutosave = useCallback(() => {
+    setOpenFiles((prev) => prev.map((f) => ({ ...f, isDirty: false })));
+  }, []);
+  const autosave = useAutosave(performAutosave, true);
+
+  const [selectedMarker, setSelectedMarker] = useState<string | null>(null);
+  const [undoStack, setUndoStack] = useState<string[]>([]);
+  const [redoStack, setRedoStack] = useState<string[]>([]);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [activeTab, setActiveTab] = useState<'ai' | 'effects'>('ai');
+  const [qrVisible, setQrVisible] = useState(false);
+  const [playheadTime, setPlayheadTime] = useState<number | null>(null);
+  const [eqVisible, setEqVisible] = useState(false);
+  const [levelsVisible, setLevelsVisible] = useState(false);
+
+  const {
+    regions,
+    activeRegion,
+    isLooping,
+    regionEffectChains,
+    presets,
+    chainPresets,
+    freqZoomRange,
+    setFreqZoomRange,
+    noiseSample,
+    grabNoiseSample,
+    seekToTime,
+    addEffectToChain,
+    removeEffectFromChain,
+    reorderChainEffect,
+    updateChainEffectIntensity,
+    setChainBypass,
+    reorderRegions,
+    splitRegion,
+    duplicateRegion,
+    saveAsPreset,
+    loadPreset,
+    deletePreset,
+    importSinglePreset,
+    exportPresetsJSON,
+    importPresetsJSON,
+    saveChainAsPreset,
+    applyChainPreset,
+    applyBuiltinTemplate,
+    applyTemplateEffects,
+    deleteChainPreset,
+    goToNextRegion,
+    goToPrevRegion,
+  } = timeline;
+
+  // Playback timer - advances playhead during play (non-loop mode)
+  useEffect(() => {
+    if (!isPlaying || isLooping) return;
+    const interval = setInterval(() => {
+      setPlayheadTime((prev) => {
+        const next = (prev ?? 0) + 0.05;
+        if (next >= sessionDuration) {
+          setIsPlaying(false);
+          return sessionDuration;
+        }
+        return next;
+      });
+    }, 50);
+    return () => clearInterval(interval);
+  }, [isPlaying, isLooping, sessionDuration]);
+
+  const activeRegionIndex = activeRegion ? regions.findIndex((r) => r.id === activeRegion.id) : -1;
+
+  const handleApplyEffect = (effectId: string, _effectParams?: Record<string, number>) => {
+    setUndoStack((prev) => [...prev, effectId]);
+    setRedoStack([]);
+    if (regions.length > 1) {
+      const total = regions.reduce((s, r) => s + r.duration, 0);
+      showAlert(
+        t('editor.appliedAllTitle'),
+        t('editor.appliedAllMsg', { effect: effectId, count: regions.length, total: total.toFixed(1) })
+      );
+    } else if (activeRegion) {
+      showAlert(
+        t('editor.appliedSelTitle'),
+        t('editor.appliedSelMsg', {
+          effect: effectId,
+          start: activeRegion.startTime.toFixed(1),
+          end: activeRegion.endTime.toFixed(1),
+          dur: activeRegion.duration.toFixed(1),
+        })
+      );
+    } else {
+      showAlert(t('editor.appliedAllAudioTitle'), t('editor.appliedAllAudioMsg', { effect: effectId }));
+    }
+  };
+
+  const handleApplyAllChains = () => {
+    const totalEffects = Object.values(regionEffectChains).reduce(
+      (sum, c) => sum + (c.bypass ? 0 : c.effects.length),
+      0
+    );
+    const activeRegions = Object.keys(regionEffectChains).filter(
+      (k) => regionEffectChains[k].effects.length > 0 && !regionEffectChains[k].bypass
+    ).length;
+    if (totalEffects === 0) {
+      showAlert(t('editor.noEffectsAssignedTitle'), t('editor.noEffectsAssignedMsg'));
+      return;
+    }
+    setUndoStack((prev) => [...prev, 'apply_all_chains']);
+    setRedoStack([]);
+    showAlert(
+      t('editor.appliedChainTitle'),
+      t('editor.appliedChainMsg', { effects: totalEffects, regions: activeRegions })
+    );
+  };
+
+  const handleSavePreset = (name: string) => {
+    const saved = saveAsPreset(name);
+    if (saved) {
+      showAlert(
+        t('editor.presetSavedTitle'),
+        t('editor.presetSavedMsg', { name: saved.name, count: saved.regions.length })
+      );
+    }
+  };
+
+  const handleLoadPreset = (id: string) => {
+    const p = loadPreset(id);
+    if (p) {
+      showAlert(t('editor.presetLoadedTitle'), t('editor.presetLoadedMsg', { count: p.regions.length }));
+    }
+  };
+
+  const handleDeletePreset = (id: string) => {
+    const p = presets.find((x) => x.id === id);
+    showAlert(
+      t('editor.deletePresetTitle'),
+      t('editor.deletePresetMsg', { name: p?.name ?? '' }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('common.delete'), style: 'destructive', onPress: () => deletePreset(id) },
+      ]
+    );
+  };
+
+  const handleExportPresets = async () => {
+    const result = await exportPresetsJSON();
+    if (result.ok) {
+      showAlert(t('editor.exportPresetsTitle'), t('editor.exportPresetsMsg', { count: result.count ?? 0 }));
+    } else if (result.reason === 'empty') {
+      showAlert(t('editor.exportNoPresetsTitle'), t('editor.exportNoPresetsMsg'));
+    } else if (result.reason === 'sharing') {
+      showAlert(t('editor.exportShareUnavailableTitle'), t('editor.exportShareUnavailableMsg'));
+    } else {
+      showAlert(t('editor.exportErrorTitle'), t('editor.exportErrorMsg'));
+    }
+  };
+
+  const runImport = async (mode: ImportMode) => {
+    const result = await importPresetsJSON(mode);
+    if (result.ok) {
+      showAlert(
+        t('editor.importSuccessTitle'),
+        t('editor.importSuccessMsg', { imported: result.imported, total: result.total, stored: result.stored })
+      );
+    } else if (result.reason === 'schema') {
+      showAlert(t('editor.importErrorTitle'), t('editor.importSchemaErrorMsg'));
+    } else if (result.reason === 'empty') {
+      showAlert(t('editor.importErrorTitle'), t('editor.importEmptyMsg'));
+    } else if (result.reason === 'cancelled') {
+      // silent
+    } else {
+      showAlert(t('editor.importErrorTitle'), t('editor.importReadErrorMsg'));
+    }
+  };
+
+  const handleImportPresets = () => {
+    showAlert(t('editor.importOptionsTitle'), t('editor.importOptionsMsg'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('editor.importMerge'), onPress: () => runImport('merge') },
+      { text: t('editor.importReplace'), style: 'destructive', onPress: () => runImport('replace') },
+    ]);
+  };
+
+  const handleQRImport = (preset: SelectionPreset) => {
+    const imported = importSinglePreset(preset);
+    showAlert(t('editor.qrImportedTitle'), t('editor.qrImportedMsg', { name: imported.name }));
+  };
+
+  const handleQRInvalid = () => {
+    showAlert(t('editor.qrInvalidTitle'), t('editor.qrInvalidMsg'));
+  };
+
+  const performDuplicate = (regionId: string, mode: DuplicateOffset, chainMode: DuplicateChainMode) => {
+    const idx = regions.findIndex((r) => r.id === regionId);
+    const num = idx >= 0 ? idx + 1 : 1;
+    const created = duplicateRegion(regionId, mode, chainMode);
+    if (created) {
+      const modeLabel =
+        mode === 'plus1s' ? t('editor.dupOffsetPlus1') :
+        mode === 'mirror' ? t('editor.dupOffsetMirror') :
+        t('editor.dupOffsetEnd');
+      const chainLabel = chainMode === 'copy' ? t('editor.dupChainCopy') : t('editor.dupChainEmpty');
+      showAlert(
+        t('editor.duplicatedTitle'),
+        t('editor.duplicatedExMsg', { num, mode: modeLabel, chain: chainLabel })
+      );
+    }
+  };
+
+  const handleDuplicateRegion = (regionId: string) => {
+    const idx = regions.findIndex((r) => r.id === regionId);
+    const num = idx >= 0 ? idx + 1 : 1;
+    const hasChain = (regionEffectChains[regionId]?.effects.length ?? 0) > 0;
+
+    const askChain = (offset: DuplicateOffset) => {
+      if (!hasChain) {
+        performDuplicate(regionId, offset, 'empty');
+        return;
+      }
+      showAlert(t('editor.duplicateChainModeTitle'), t('editor.duplicateChainModeMsg'), [
+        { text: t('editor.dupChainEmpty'), onPress: () => performDuplicate(regionId, offset, 'empty') },
+        { text: t('editor.dupChainCopy'), onPress: () => performDuplicate(regionId, offset, 'copy') },
+      ]);
+    };
+
+    showAlert(t('editor.duplicateOptionsTitle', { num }), t('editor.duplicateOptionsMsg'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('editor.dupOffsetPlus1'), onPress: () => askChain('plus1s') },
+      { text: t('editor.dupOffsetMirror'), onPress: () => askChain('mirror') },
+      { text: t('editor.dupOffsetEnd'), onPress: () => askChain('end') },
+    ]);
+  };
+
+  const handleSplitRegion = (regionId: string) => {
+    const region = regions.find((r) => r.id === regionId);
+    if (!region) return;
+    const idx = regions.findIndex((r) => r.id === regionId);
+    const num = idx >= 0 ? idx + 1 : 1;
+    const usePlayhead =
+      isLooping &&
+      isPlaying &&
+      playheadTime !== null &&
+      playheadTime > region.startTime + 0.1 &&
+      playheadTime < region.endTime - 0.1;
+    const splitP = usePlayhead ? playheadTime! / sessionDuration : undefined;
+    const result = splitRegion(regionId, splitP);
+    if (result) {
+      if (usePlayhead) {
+        showAlert(
+          t('editor.splitAtPlayheadTitle'),
+          t('editor.splitAtPlayheadMsg', { num, time: playheadTime!.toFixed(2) })
+        );
+      } else {
+        showAlert(t('editor.splitTitle'), t('editor.splitMsg', { num }));
+      }
+    } else {
+      showAlert(t('editor.cannotSplitTitle'), t('editor.cannotSplitMsg'));
+    }
+  };
+
+  const markActiveDirty = () => {
+    setOpenFiles((prev) =>
+      prev.map((f) => (f.id === activeFileId ? { ...f, isDirty: true } : f))
+    );
+  };
+
+  const handleApplyBuiltinTemplate = (templateId: string, regionId: string) => {
+    let tpl = applyBuiltinTemplate(templateId, regionId);
+    let displayName = '';
+    if (tpl) {
+      displayName = t(tpl.nameKey);
+    } else {
+      const userTpl = chainTemplates.userTemplates.find((x) => x.id === templateId);
+      if (userTpl) {
+        applyTemplateEffects(userTpl.effects, regionId);
+        tpl = userTpl;
+        displayName = userTpl.nameKey;
+      }
+    }
+    if (tpl) {
+      markActiveDirty();
+      showAlert(
+        t('editor.tplAppliedTitle'),
+        t('editor.tplAppliedMsg', { name: displayName, count: tpl.effects.length })
+      );
+    }
+  };
+
+  const handleAddNewFile = () => {
+    if (openFiles.length >= 5) {
+      showAlert(t('editor.tabsLimitTitle'), t('editor.tabsLimitMsg'));
+      return;
+    }
+    const num = openFiles.length + 1;
+    const newFile: OpenFile = {
+      id: `new_${Date.now()}`,
+      title: t('editor.newTabDefault', { num }),
+      duration: 60,
+      isDirty: false,
+    };
+    setOpenFiles([...openFiles, newFile]);
+    setActiveFileId(newFile.id);
+    showAlert(t('editor.newTabAdded'), t('editor.newTabAddedMsg', { name: newFile.title }));
+  };
+
+  const handleCloseFile = (fileId: string) => {
+    const file = openFiles.find((f) => f.id === fileId);
+    if (!file) return;
+    const doClose = () => {
+      const remaining = openFiles.filter((f) => f.id !== fileId);
+      if (remaining.length === 0) {
+        router.back();
+        return;
+      }
+      setOpenFiles(remaining);
+      if (activeFileId === fileId) {
+        setActiveFileId(remaining[0].id);
+      }
+    };
+    if (file.isDirty) {
+      showAlert(t('editor.closeTabTitle'), t('editor.closeTabMsg', { name: file.title }), [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('editor.closeTabDiscardBtn'), style: 'destructive', onPress: doClose },
+      ]);
+    } else {
+      doClose();
+    }
+  };
+
+  const handleSwitchFile = (fileId: string) => {
+    if (fileId === activeFileId) return;
+    setActiveFileId(fileId);
+    const file = openFiles.find((f) => f.id === fileId);
+    if (file) {
+      showAlert(t('editor.tabSwitchedTitle'), t('editor.tabSwitchedMsg', { name: file.title }));
+    }
+  };
+
+  const openFftScreen = () => {
+    router.push('/frequency-analysis');
+  };
+
+  const openTemplateEditor = () => {
+    router.push('/chain-template-editor');
+  };
+
+  const handleSaveChainPreset = (regionId: string, name: string) => {
+    const saved = saveChainAsPreset(regionId, name);
+    if (saved) {
+      showAlert(
+        t('editor.chainPresetSavedTitle'),
+        t('editor.chainPresetSavedMsg', { name: saved.name, count: saved.effects.length })
+      );
+    }
+  };
+
+  const handleApplyChainPreset = (presetId: string, regionId: string) => {
+    const preset = applyChainPreset(presetId, regionId);
+    if (preset) {
+      showAlert(
+        t('editor.applyChainPresetTitle'),
+        t('editor.applyChainPresetMsg', { name: preset.name, count: preset.effects.length })
+      );
+    }
+  };
+
+  const handleDeleteChainPreset = (id: string) => {
+    const p = chainPresets.find((x) => x.id === id);
+    showAlert(
+      t('editor.deleteChainPresetTitle'),
+      t('editor.deleteChainPresetMsg', { name: p?.name ?? '' }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('common.delete'), style: 'destructive', onPress: () => deleteChainPreset(id) },
+      ]
+    );
+  };
+
+  const handleUndo = () => {
+    if (undoStack.length === 0) return;
+    const last = undoStack[undoStack.length - 1];
+    setUndoStack((prev) => prev.slice(0, -1));
+    setRedoStack((prev) => [...prev, last]);
+  };
+
+  const handleRedo = () => {
+    if (redoStack.length === 0) return;
+    const last = redoStack[redoStack.length - 1];
+    setRedoStack((prev) => prev.slice(0, -1));
+    setUndoStack((prev) => [...prev, last]);
+  };
+
+  const handleTapSeek = (time: number) => {
+    setPlayheadTime(time);
+    seekToTime(time);
+  };
+
+  const handleGrabNoise = () => {
+    const sample = grabNoiseSample();
+    if (sample) {
+      showAlert(
+        t('levels.noiseSampleGrabbed'),
+        t('levels.noiseSampleGrabbedMsg', { dur: sample.duration.toFixed(1) })
+      );
+    } else {
+      showAlert(t('levels.noiseSampleNone'), t('levels.noiseSampleNoneMsg'));
+    }
+  };
+
+  const handleApplyLevelsTool = (toolId: string) => {
+    const tool = LEVELS_TOOLS.find((tl) => tl.id === toolId);
+    if (!tool) return;
+    setUndoStack((prev) => [...prev, `levels_${toolId}`]);
+    setRedoStack([]);
+    if (activeRegion) {
+      showAlert(
+        t('levels.toolApplied', { tool: t(tool.labelKey) }),
+        t('levels.toolAppliedRegion', { dur: activeRegion.duration.toFixed(1) })
+      );
+    } else {
+      showAlert(
+        t('levels.toolApplied', { tool: t(tool.labelKey) }),
+        t('levels.toolAppliedMsg')
+      );
+    }
+  };
+
+  const handleApplyEQ = (bands: any[]) => {
+    setUndoStack((prev) => [...prev, 'eq_apply']);
+    setRedoStack([]);
+    showAlert(
+      t('eq.appliedTitle'),
+      t('eq.appliedMsg', { bands: bands.length })
+    );
+  };
+
+  const handleExport = () => {
+    router.push({
+      pathname: '/export',
+      params: {
+        id: params.id || 'new',
+        title: sessionTitle,
+        duration: sessionDuration.toString(),
+        detections: params.detections || '0',
+        preset: params.preset || 'Custom',
+      },
+    });
+  };
+
+  const handleAIProcess = (profileId?: string) => {
+    processAudio(profileId);
+    setUndoStack((prev) => [...prev, 'ai_clean']);
+    setRedoStack([]);
+  };
+
+  const handleSelectAllDetections = () => {
+    timeline.selectAllDetections(2);
+    showAlert(t('editor.allDetectedTitle'), t('editor.allDetectedMsg', { count: MOCK_MARKERS.length }));
+  };
+
+  const handleToggleLoop = () => {
+    if (!activeRegion) {
+      showAlert(t('editor.noSelTitle'), t('editor.noSelMsg'));
+      return;
+    }
+    timeline.toggleLoop();
+  };
+
+  const activeChain = activeRegion ? regionEffectChains[activeRegion.id] : undefined;
+  const activeChainCount = activeChain && !activeChain.bypass ? activeChain.effects.length : 0;
+  const firstChainEffect = activeChain?.effects[0];
+  const firstChainMeta = firstChainEffect
+    ? REGION_EFFECTS_LIST.find((e) => e.id === firstChainEffect.effectId)
+    : null;
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      <View style={styles.header}>
+        <Pressable onPress={() => router.back()} hitSlop={12} style={styles.backButton}>
+          <MaterialIcons name="arrow-back" size={22} color={colors.textPrimary} />
+        </Pressable>
+        <View style={styles.headerCenter}>
+          <Text style={styles.headerTitle}>{t('editor.title')}</Text>
+          <Text style={styles.headerSubtitle} numberOfLines={1}>
+            {sessionTitle}
+          </Text>
+        </View>
+        <View style={styles.autosaveIndicator}>
+          <MaterialIcons
+            name={autosave.lastSavedAt ? 'cloud-done' : 'cloud-off'}
+            size={11}
+            color={autosave.lastSavedAt ? colors.signalActive : colors.textMuted}
+          />
+          <Text style={styles.autosaveText}>{autosave.getRelativeLabel(t)}</Text>
+        </View>
+        {isPlaying ? (
+          <View style={styles.playingBadge}>
+            <View style={styles.playingDot} />
+            <Text style={styles.playingText}>{t('editor.playingBadge')}</Text>
+          </View>
+        ) : null}
+        <Pressable onPress={handleExport} style={styles.exportHeaderBtn}>
+          <MaterialIcons name="ios-share" size={16} color={colors.accentPrimary} />
+          <Text style={styles.exportHeaderText}>{t('editor.export')}</Text>
+        </Pressable>
+      </View>
+
+      {/* WavePad-style secondary tab bar */}
+      <View style={styles.wpTabBar}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.wpTabsScroll}>
+          {[
+            { key: 'home', label: t('editor.wpHome'), icon: 'home' as const, active: true },
+            { key: 'edit', label: t('editor.wpEdit'), icon: 'edit' as const, onPress: () => setActiveTab('effects') },
+            { key: 'levels', label: t('editor.wpLevels'), icon: 'tune' as const, onPress: () => setLevelsVisible(true) },
+            { key: 'effects', label: t('editor.wpEffects'), icon: 'auto-awesome' as const, onPress: () => setActiveTab('effects') },
+            { key: 'tools', label: t('editor.wpTools'), icon: 'build' as const, onPress: () => setActiveTab('ai') },
+          ].map((tab) => (
+            <Pressable
+              key={tab.key}
+              style={[styles.wpTab, tab.active && styles.wpTabActive]}
+              onPress={tab.onPress}
+            >
+              <MaterialIcons name={tab.icon} size={12} color={tab.active ? colors.textPrimary : colors.textSecondary} />
+              <Text style={[styles.wpTabText, tab.active && styles.wpTabTextActive]}>{tab.label}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </View>
+
+      {/* File tab strip (WavePad style) - functional */}
+      <View style={styles.fileTabStrip}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.fileTabsScroll}>
+          {openFiles.map((file) => {
+            const isActive = file.id === activeFileId;
+            return (
+              <Pressable
+                key={file.id}
+                style={[isActive ? styles.fileTabActiveFull : styles.fileTabInactive]}
+                onPress={() => handleSwitchFile(file.id)}
+              >
+                {file.isDirty ? (
+                  <View style={[styles.dirtyDot, { backgroundColor: isActive ? colors.background : colors.aiHighConfidence }]} />
+                ) : null}
+                <Text
+                  style={isActive ? styles.fileTabActiveText : styles.fileTabInactiveText}
+                  numberOfLines={1}
+                >
+                  {file.isDirty ? '*' : ''}{file.title}
+                </Text>
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    handleCloseFile(file.id);
+                  }}
+                  hitSlop={6}
+                  style={styles.fileTabCloseBtn}
+                >
+                  <MaterialIcons name="close" size={11} color={isActive ? colors.background : colors.textSecondary} />
+                </Pressable>
+              </Pressable>
+            );
+          })}
+          <Pressable style={styles.fileTabAdd} hitSlop={4} onPress={handleAddNewFile}>
+            <MaterialIcons name="add" size={14} color={colors.textSecondary} />
+          </Pressable>
+        </ScrollView>
+      </View>
+
+      {/* Tools bar: FFT, Templates, Levels, EQ, Save */}
+      <View style={styles.toolsBar}>
+        <Text style={styles.toolsBarLabel}>{t('editor.toolsBarLabel')}</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.toolsBarScroll}>
+          <Pressable onPress={openFftScreen} style={styles.toolIconBtn}>
+            <MaterialIcons name="graphic-eq" size={13} color="#F0D030" />
+            <Text style={[styles.toolIconText, { color: '#F0D030' }]}>{t('editor.fftTitleShort')}</Text>
+          </Pressable>
+          <Pressable onPress={openTemplateEditor} style={styles.toolIconBtn}>
+            <MaterialIcons name="folder-special" size={13} color="#A371F7" />
+            <Text style={[styles.toolIconText, { color: '#A371F7' }]}>{t('editor.tplTitleShort')}</Text>
+          </Pressable>
+          <Pressable onPress={() => setLevelsVisible(true)} style={styles.toolIconBtn}>
+            <MaterialIcons name="tune" size={13} color={colors.aiDetection} />
+            <Text style={[styles.toolIconText, { color: colors.aiDetection }]}>{t('editor.levelsTitleShort')}</Text>
+          </Pressable>
+          <Pressable onPress={() => setEqVisible(true)} style={styles.toolIconBtn}>
+            <MaterialIcons name="equalizer" size={13} color={colors.signalActive} />
+            <Text style={[styles.toolIconText, { color: colors.signalActive }]}>{t('editor.eqTitleShort')}</Text>
+          </Pressable>
+          <Pressable onPress={autosave.triggerSave} style={styles.toolIconBtn}>
+            <MaterialIcons name="save" size={13} color={colors.textPrimary} />
+            <Text style={styles.toolIconText}>{t('editor.manualSaveBtn')}</Text>
+          </Pressable>
+        </ScrollView>
+      </View>
+
+      {/* Top action bar - AI/Effects/Prev/Next */}
+      <View style={styles.topActionsBar}>
+        <Pressable
+          style={[styles.topActionBtn, activeTab === 'ai' && styles.topActionBtnActive]}
+          onPress={() => setActiveTab('ai')}
+        >
+          <MaterialIcons name="psychology" size={14} color={activeTab === 'ai' ? colors.background : colors.accentPrimary} />
+          <Text style={[styles.topActionText, activeTab === 'ai' && { color: colors.background }]}>
+            {t('editor.aiCleanShort')}
+          </Text>
+        </Pressable>
+        <Pressable
+          style={[styles.topActionBtn, activeTab === 'effects' && styles.topActionBtnActive]}
+          onPress={() => setActiveTab('effects')}
+        >
+          <MaterialIcons name="tune" size={14} color={activeTab === 'effects' ? colors.background : colors.accentPrimary} />
+          <Text style={[styles.topActionText, activeTab === 'effects' && { color: colors.background }]}>
+            {t('editor.effectsShort')}
+          </Text>
+        </Pressable>
+        <View style={styles.topActionDivider} />
+        <Pressable
+          style={[styles.topNavBtn, regions.length < 2 && styles.topNavBtnDisabled]}
+          onPress={goToPrevRegion}
+          disabled={regions.length < 2}
+        >
+          <MaterialIcons
+            name="skip-previous"
+            size={18}
+            color={regions.length > 1 ? colors.textPrimary : colors.textMuted}
+          />
+        </Pressable>
+        <View style={styles.topRegionCounter}>
+          <Text style={styles.topRegionCounterText}>
+            {activeRegionIndex >= 0 ? activeRegionIndex + 1 : 0}/{regions.length}
+          </Text>
+        </View>
+        <Pressable
+          style={[styles.topNavBtn, regions.length < 2 && styles.topNavBtnDisabled]}
+          onPress={goToNextRegion}
+          disabled={regions.length < 2}
+        >
+          <MaterialIcons
+            name="skip-next"
+            size={18}
+            color={regions.length > 1 ? colors.textPrimary : colors.textMuted}
+          />
+        </Pressable>
+      </View>
+
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <WaveformTimeline
+          selectedMarker={selectedMarker}
+          onSelectMarker={setSelectedMarker}
+          totalDuration={sessionDuration}
+          regions={regions}
+          activeRegionId={timeline.activeRegionId}
+          onSetActiveRegion={timeline.setActiveRegionId}
+          onDragCreate={timeline.setRegionFromDrag}
+          onUpdateHandle={timeline.updateRegionHandle}
+          isLooping={isLooping}
+          isPlayheadActive={isLooping && isPlaying}
+          zoomLevel={timeline.zoomLevel}
+          scrollOffset={timeline.scrollOffset}
+          onZoom={timeline.updateZoom}
+          onScrollOffset={timeline.setScrollOffset}
+          onScrollToPercent={timeline.scrollToPercent}
+          onZoomIn={timeline.zoomIn}
+          onZoomOut={timeline.zoomOut}
+          onResetZoom={timeline.resetZoom}
+          onPlayheadTimeUpdate={setPlayheadTime}
+          onTapSeek={handleTapSeek}
+          manualPlayheadTime={playheadTime}
+          freqZoomRange={freqZoomRange}
+          onFreqZoomChange={setFreqZoomRange}
+        />
+
+        <View style={styles.paddedGroup}>
+          <View style={styles.smartBar}>
+            <Pressable style={styles.smartBtn} onPress={handleSelectAllDetections}>
+              <MaterialIcons name="filter-tilt-shift" size={14} color={colors.aiDetection} />
+              <Text style={styles.smartBtnText}>{t('editor.selectAll')}</Text>
+              <View style={styles.smartBadge}>
+                <Text style={styles.smartBadgeText}>{MOCK_MARKERS.length}</Text>
+              </View>
+            </Pressable>
+            {regions.length > 0 ? (
+              <Pressable style={styles.smartBtnSecondary} onPress={timeline.clearRegions}>
+                <MaterialIcons name="clear-all" size={14} color={colors.textSecondary} />
+                <Text style={styles.smartBtnSecondaryText}>{t('editor.clear')}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+
+          {activeRegion ? (
+            <View style={styles.selectionActions}>
+              <View style={styles.selectionInfoRow}>
+                <View style={styles.selectionInfo}>
+                  <MaterialIcons name="crop" size={14} color={colors.accentPrimary} />
+                  <Text style={styles.selectionInfoText}>
+                    {regions.length > 1
+                      ? t('editor.regionsTotal', {
+                          count: regions.length,
+                          total: regions.reduce((s, r) => s + r.duration, 0).toFixed(1),
+                        })
+                      : t('editor.selected', { duration: activeRegion.duration.toFixed(1) })}
+                  </Text>
+                </View>
+                {regions.length > 1 ? (
+                  <View style={styles.navButtons}>
+                    <Pressable style={styles.navBtn} onPress={goToPrevRegion} hitSlop={6}>
+                      <MaterialIcons name="chevron-left" size={20} color={colors.textPrimary} />
+                    </Pressable>
+                    <View style={styles.navIndicator}>
+                      <Text style={styles.navIndicatorText}>
+                        {activeRegionIndex >= 0 ? activeRegionIndex + 1 : 1}/{regions.length}
+                      </Text>
+                    </View>
+                    <Pressable style={styles.navBtn} onPress={goToNextRegion} hitSlop={6}>
+                      <MaterialIcons name="chevron-right" size={20} color={colors.textPrimary} />
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
+
+              {activeChainCount > 0 && firstChainMeta ? (
+                <View style={styles.activeEffectInfo}>
+                  <MaterialIcons name="link" size={12} color={colors.accentPrimary} />
+                  <Text style={styles.activeEffectText}>
+                    {t(firstChainMeta.labelKey)}
+                    {activeChainCount > 1 ? ` +${activeChainCount - 1}` : ''}
+                  </Text>
+                </View>
+              ) : null}
+
+              <View style={styles.selectionButtons}>
+                <Pressable
+                  style={[styles.selectionBtn, isLooping && styles.selectionBtnLoop]}
+                  onPress={handleToggleLoop}
+                >
+                  <MaterialIcons name="loop" size={14} color={isLooping ? colors.background : colors.textPrimary} />
+                  <Text style={[styles.selectionBtnText, isLooping && { color: colors.background }]}>
+                    {isLooping ? t('editor.looping') : t('editor.loop')}
+                  </Text>
+                </Pressable>
+                <Pressable style={styles.selectionBtn} onPress={() => handleDuplicateRegion(activeRegion.id)}>
+                  <MaterialIcons name="content-copy" size={14} color={colors.textPrimary} />
+                  <Text style={styles.selectionBtnText}>{t('editor.duplicateShort')}</Text>
+                </Pressable>
+                <Pressable style={styles.selectionBtn} onPress={() => handleSplitRegion(activeRegion.id)}>
+                  <MaterialIcons name="call-split" size={14} color={colors.aiDetection} />
+                  <Text style={styles.selectionBtnText}>{t('editor.splitShort')}</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.selectionBtn, styles.selectionBtnPrimary]}
+                  onPress={() => handleApplyEffect('isolate_selection')}
+                >
+                  <MaterialIcons name="crop-free" size={14} color={colors.background} />
+                  <Text style={[styles.selectionBtnText, { color: colors.background }]}>{t('editor.isolate')}</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
+
+          {regions.length > 0 ? (
+            <RegionEffectsPanel
+              regions={regions}
+              activeRegionId={timeline.activeRegionId}
+              regionEffectChains={regionEffectChains}
+              chainPresets={chainPresets}
+              onSetActive={timeline.setActiveRegionId}
+              onReorderRegions={reorderRegions}
+              onDuplicateRegion={handleDuplicateRegion}
+              onSplitRegion={handleSplitRegion}
+              onAddEffect={addEffectToChain}
+              onRemoveEffect={removeEffectFromChain}
+              onReorderEffect={reorderChainEffect}
+              onUpdateIntensity={updateChainEffectIntensity}
+              onSetBypass={setChainBypass}
+              onSaveChainPreset={handleSaveChainPreset}
+              onApplyChainPreset={handleApplyChainPreset}
+              onApplyBuiltinTemplate={handleApplyBuiltinTemplate}
+              onDeleteChainPreset={handleDeleteChainPreset}
+              onWarnEmptyChain={() =>
+                showAlert(t('editor.noChainToSaveTitle'), t('editor.noChainToSaveMsg'))
+              }
+              onApplyAll={handleApplyAllChains}
+            />
+          ) : null}
+
+          <View style={styles.playbackSection}>
+            <View style={styles.transportGroup}>
+              <Pressable style={styles.recordBtn}>
+                <View style={styles.recordDot} />
+              </Pressable>
+              <Pressable
+                style={[
+                  styles.mainPlayBtn,
+                  isPlaying && styles.mainPlayBtnActive,
+                  isLooping && isPlaying && styles.mainPlayBtnLoop,
+                ]}
+                onPress={() => setIsPlaying(!isPlaying)}
+              >
+                <MaterialIcons
+                  name={isPlaying ? 'pause' : isLooping ? 'loop' : 'play-arrow'}
+                  size={26}
+                  color={colors.background}
+                />
+              </Pressable>
+              <Pressable style={styles.stopBtnWp} onPress={() => { setIsPlaying(false); setPlayheadTime(null); }}>
+                <View style={styles.stopSquare} />
+              </Pressable>
+              <Pressable
+                style={[styles.transportBtn, regions.length > 1 && styles.transportBtnEnabled]}
+                onPress={goToPrevRegion}
+                disabled={regions.length < 2}
+              >
+                <MaterialIcons
+                  name="fast-rewind"
+                  size={22}
+                  color={regions.length > 1 ? colors.textPrimary : colors.textSecondary}
+                />
+              </Pressable>
+              <Pressable
+                style={[styles.transportBtn, regions.length > 1 && styles.transportBtnEnabled]}
+                onPress={goToNextRegion}
+                disabled={regions.length < 2}
+              >
+                <MaterialIcons
+                  name="fast-forward"
+                  size={22}
+                  color={regions.length > 1 ? colors.textPrimary : colors.textSecondary}
+                />
+              </Pressable>
+            </View>
+            <View style={styles.timeDisplay}>
+              <Text style={styles.timeDisplayText}>{formatTransportTime(playheadTime ?? 0)}</Text>
+            </View>
+          </View>
+          <View style={styles.transportSubRow}>
+            <Pressable style={styles.subBtn} onPress={handleUndo} disabled={undoStack.length === 0}>
+              <MaterialIcons name="undo" size={16} color={undoStack.length > 0 ? colors.textPrimary : colors.textMuted} />
+              <Text style={[styles.subBtnText, undoStack.length === 0 && { color: colors.textMuted }]}>{t('editor.undoBtn')}</Text>
+            </Pressable>
+            <Pressable style={styles.subBtn} onPress={handleRedo} disabled={redoStack.length === 0}>
+              <MaterialIcons name="redo" size={16} color={redoStack.length > 0 ? colors.textPrimary : colors.textMuted} />
+              <Text style={[styles.subBtnText, redoStack.length === 0 && { color: colors.textMuted }]}>{t('editor.redoBtn')}</Text>
+            </Pressable>
+          </View>
+
+          {activeTab === 'ai' ? (
+            <View style={styles.panelHeader}>
+              <MaterialIcons name="psychology" size={14} color={colors.accentPrimary} />
+              <Text style={styles.panelHeaderText}>{t('editor.aiCleanTab')}</Text>
+            </View>
+          ) : (
+            <View style={styles.panelHeader}>
+              <MaterialIcons name="tune" size={14} color={colors.accentPrimary} />
+              <Text style={styles.panelHeaderText}>{t('editor.effectsTab')}</Text>
+            </View>
+          )}
+
+          {activeTab === 'ai' ? (
+            <AICleanPanel
+              aiState={aiState}
+              isProcessing={isProcessing}
+              processProgress={processProgress}
+              onProcess={handleAIProcess}
+              onRateSatisfaction={rateSatisfaction}
+              onUpdatePreference={updatePreference}
+              onToggleAuto={toggleAutoMode}
+            />
+          ) : (
+            <EffectsRack
+              onApplyEffect={handleApplyEffect}
+              presets={presets}
+              hasRegions={regions.length > 0}
+              onSavePreset={handleSavePreset}
+              onLoadPreset={handleLoadPreset}
+              onDeletePreset={handleDeletePreset}
+              onExportJson={handleExportPresets}
+              onImportJson={handleImportPresets}
+              onQRSync={() => setQrVisible(true)}
+              onWarnNoRegions={() => showAlert(t('editor.noRegionsTitle'), t('editor.noRegionsMsg'))}
+            />
+          )}
+        </View>
+      </ScrollView>
+
+      <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 8 }]}>
+        <View style={styles.bottomLeft}>
+          <View style={styles.historyBadge}>
+            <MaterialIcons name="history" size={14} color={colors.textSecondary} />
+            <Text style={styles.historyText}>{t('editor.edits', { count: undoStack.length })}</Text>
+          </View>
+        </View>
+        <Pressable style={({ pressed }) => [styles.bottomExportBtn, pressed && { opacity: 0.8 }]} onPress={handleExport}>
+          <MaterialIcons name="file-download" size={18} color={colors.background} />
+          <Text style={styles.bottomExportText}>{t('editor.export')}</Text>
+        </Pressable>
+      </View>
+
+      <QRSyncModal
+        visible={qrVisible}
+        onClose={() => setQrVisible(false)}
+        presets={presets}
+        onImport={handleQRImport}
+        onInvalid={handleQRInvalid}
+      />
+
+      <EqualizerModal
+        visible={eqVisible}
+        onClose={() => setEqVisible(false)}
+        onApply={handleApplyEQ}
+      />
+
+      <LevelsMenu
+        visible={levelsVisible}
+        onClose={() => setLevelsVisible(false)}
+        hasSelection={!!activeRegion}
+        hasNoiseSample={!!noiseSample}
+        noiseSampleDuration={noiseSample?.duration}
+        onApplyTool={handleApplyLevelsTool}
+        onGrabNoiseSample={handleGrabNoise}
+      />
+    </View>
+  );
+}
+
+const formatTransportTime = (seconds: number) => {
+  const total = Math.max(0, seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const sStr = s.toFixed(2).padStart(5, '0');
+  return `${h}:${m.toString().padStart(2, '0')}:${sStr}`;
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 4,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.surfaceBorder,
+    gap: spacing.sm,
+  },
+  backButton: { padding: 4 },
+  headerCenter: { flex: 1 },
+  headerTitle: { color: colors.textPrimary, fontSize: 16, fontWeight: '700' },
+  headerSubtitle: { color: colors.textSecondary, fontSize: 11, fontFamily: 'monospace', marginTop: 1 },
+  exportHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: borderRadius.sm,
+    borderWidth: 1,
+    borderColor: colors.accentPrimary,
+  },
+  exportHeaderText: { color: colors.accentPrimary, fontSize: 12, fontWeight: '600' },
+  levelsHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: borderRadius.sm,
+    borderWidth: 1,
+    borderColor: 'rgba(210,153,34,0.5)',
+    backgroundColor: 'rgba(210,153,34,0.08)',
+  },
+  levelsHeaderText: { color: colors.aiDetection, fontSize: 11, fontWeight: '700' },
+  eqHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: borderRadius.sm,
+    borderWidth: 1,
+    borderColor: 'rgba(63,185,80,0.5)',
+    backgroundColor: 'rgba(63,185,80,0.08)',
+  },
+  eqHeaderText: { color: colors.signalActive, fontSize: 11, fontWeight: '700' },
+  fftHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 5,
+    borderRadius: borderRadius.sm,
+    borderWidth: 1,
+    borderColor: 'rgba(240,208,48,0.5)',
+    backgroundColor: 'rgba(240,208,48,0.08)',
+  },
+  fftHeaderText: { color: '#F0D030', fontSize: 10, fontWeight: '700' },
+  tplHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 5,
+    borderRadius: borderRadius.sm,
+    borderWidth: 1,
+    borderColor: 'rgba(163,113,247,0.5)',
+    backgroundColor: 'rgba(163,113,247,0.08)',
+  },
+  tplHeaderText: { color: '#A371F7', fontSize: 10, fontWeight: '700' },
+  fileTabsScroll: { gap: 3, alignItems: 'center', paddingHorizontal: 2 },
+  fileTabActiveFull: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: colors.signalActive,
+    borderRadius: 3,
+    maxWidth: 180,
+  },
+  fileTabInactive: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: 3,
+    maxWidth: 180,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  fileTabInactiveText: {
+    color: colors.textSecondary,
+    fontSize: 10,
+    fontWeight: '600',
+    fontFamily: 'monospace',
+    flexShrink: 1,
+  },
+  fileTabCloseBtn: {
+    width: 14,
+    height: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 7,
+  },
+  dirtyDot: { width: 6, height: 6, borderRadius: 3 },
+  topActionsBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    backgroundColor: '#151b23',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.surfaceBorder,
+  },
+  topActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 6,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: 'rgba(88,166,255,0.4)',
+  },
+  topActionBtnActive: { backgroundColor: colors.accentPrimary, borderColor: colors.accentPrimary },
+  topActionText: { color: colors.accentPrimary, fontSize: 11, fontWeight: '700' },
+  topActionDivider: { width: 1, height: 22, backgroundColor: colors.surfaceBorder, marginHorizontal: 4 },
+  topNavBtn: {
+    width: 32,
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 6,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  topNavBtnDisabled: { opacity: 0.4 },
+  topRegionCounter: {
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 6,
+    backgroundColor: colors.surfaceElevated,
+    minWidth: 42,
+    alignItems: 'center',
+  },
+  topRegionCounterText: {
+    color: colors.accentPrimary,
+    fontSize: 10,
+    fontWeight: '700',
+    fontFamily: 'monospace',
+  },
+  panelHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: 6,
+  },
+  panelHeaderText: { color: colors.textPrimary, fontSize: 11, fontWeight: '700', letterSpacing: 1 },
+  wpTabBar: {
+    backgroundColor: '#1a1f26',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.surfaceBorder,
+  },
+  wpTabsScroll: { gap: 2, paddingHorizontal: 4, paddingVertical: 4 },
+  wpTab: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 3,
+    backgroundColor: '#0f1319',
+  },
+  wpTabActive: { backgroundColor: colors.surfaceElevated },
+  wpTabText: { color: colors.textSecondary, fontSize: 11, fontWeight: '600' },
+  wpTabTextActive: { color: colors.textPrimary },
+  fileTabStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.surfaceBorder,
+    paddingHorizontal: 4,
+    paddingVertical: 3,
+    gap: 2,
+  },
+  fileTabActive: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: colors.signalActive,
+    borderRadius: 3,
+    maxWidth: 180,
+  },
+  fileTabActiveText: {
+    color: colors.background,
+    fontSize: 10,
+    fontWeight: '700',
+    fontFamily: 'monospace',
+    flexShrink: 1,
+  },
+  fileTabAdd: {
+    width: 22,
+    height: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 3,
+    backgroundColor: colors.surfaceElevated,
+  },
+  scroll: { flex: 1 },
+  scrollContent: { paddingVertical: spacing.sm, paddingHorizontal: spacing.sm, gap: spacing.sm + 2, paddingBottom: spacing.xl },
+  paddedGroup: { gap: spacing.sm + 2, paddingHorizontal: 2 },
+  smartBar: { flexDirection: 'row', gap: spacing.sm },
+  smartBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: borderRadius.sm,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: 'rgba(210,153,34,0.4)',
+  },
+  smartBtnText: { color: colors.aiDetection, fontSize: 12, fontWeight: '700' },
+  smartBadge: {
+    backgroundColor: colors.aiDetection,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 8,
+    minWidth: 18,
+    alignItems: 'center',
+  },
+  smartBadgeText: { color: colors.background, fontSize: 10, fontWeight: '800', fontFamily: 'monospace' },
+  smartBtnSecondary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: borderRadius.sm,
+    backgroundColor: colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  smartBtnSecondaryText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+  playbackSection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  transportGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  transportSubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  subBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  subBtnText: { color: colors.textPrimary, fontSize: 11, fontWeight: '600' },
+  recordBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#4a0d0d',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.aiHighConfidence,
+  },
+  recordDot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: colors.aiHighConfidence,
+  },
+  stopBtnWp: {
+    width: 36,
+    height: 36,
+    borderRadius: 6,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  stopSquare: {
+    width: 14,
+    height: 14,
+    backgroundColor: colors.accentPrimary,
+    borderRadius: 2,
+  },
+  timeDisplay: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: colors.background,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  timeDisplayText: {
+    color: colors.signalActive,
+    fontSize: 14,
+    fontFamily: 'monospace',
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
+  transportBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surfaceElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  transportBtnEnabled: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  mainPlayBtn: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: colors.accentPrimary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: colors.accentPrimary,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 8,
+  },
+  mainPlayBtnActive: { backgroundColor: colors.signalActive, shadowColor: colors.signalActive },
+  mainPlayBtnLoop: { backgroundColor: colors.signalActive, shadowColor: colors.signalActive, shadowOpacity: 0.6 },
+  tabBar: {
+    flexDirection: 'row',
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.md,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  tab: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: borderRadius.sm,
+  },
+  tabActive: { backgroundColor: colors.surfaceElevated },
+  tabText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+  tabTextActive: { color: colors.accentPrimary },
+  selectionActions: {
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.md,
+    padding: spacing.sm + 4,
+    borderWidth: 1,
+    borderColor: 'rgba(88, 166, 255, 0.25)',
+    gap: spacing.sm,
+  },
+  selectionInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  selectionInfo: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 },
+  selectionInfoText: {
+    color: colors.accentPrimary,
+    fontSize: 12,
+    fontWeight: '600',
+    fontFamily: 'monospace',
+  },
+  navButtons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: 8,
+    padding: 2,
+  },
+  navBtn: { width: 30, height: 26, alignItems: 'center', justifyContent: 'center', borderRadius: 6 },
+  navIndicator: { paddingHorizontal: 6, minWidth: 36, alignItems: 'center' },
+  navIndicatorText: {
+    color: colors.accentPrimary,
+    fontSize: 10,
+    fontWeight: '700',
+    fontFamily: 'monospace',
+  },
+  activeEffectInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    backgroundColor: 'rgba(88,166,255,0.08)',
+    borderRadius: 6,
+    alignSelf: 'flex-start',
+  },
+  activeEffectText: {
+    color: colors.accentPrimary,
+    fontSize: 10,
+    fontWeight: '600',
+    fontFamily: 'monospace',
+  },
+  selectionButtons: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
+  selectionBtn: {
+    flex: 1,
+    minWidth: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderRadius: borderRadius.sm,
+    backgroundColor: colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  selectionBtnPrimary: { backgroundColor: colors.accentPrimary, borderColor: colors.accentPrimary },
+  selectionBtnLoop: { backgroundColor: colors.signalActive, borderColor: colors.signalActive },
+  selectionBtnText: { color: colors.textPrimary, fontSize: 10, fontWeight: '700' },
+  bottomBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm + 4,
+    borderTopWidth: 1,
+    borderTopColor: colors.surfaceBorder,
+    backgroundColor: colors.surface,
+  },
+  bottomLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  historyBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+    backgroundColor: colors.surfaceElevated,
+  },
+  historyText: { color: colors.textSecondary, fontSize: 11, fontFamily: 'monospace' },
+  bottomExportBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.accentPrimary,
+  },
+  bottomExportText: { color: colors.background, fontSize: 13, fontWeight: '700' },
+  autosaveIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    borderRadius: 4,
+    backgroundColor: colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  autosaveText: {
+    color: colors.textSecondary,
+    fontSize: 9,
+    fontWeight: '600',
+    fontFamily: 'monospace',
+  },
+  playingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    borderRadius: 4,
+    backgroundColor: 'rgba(63,185,80,0.15)',
+    borderWidth: 1,
+    borderColor: colors.signalActive,
+  },
+  playingDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.signalActive,
+  },
+  playingText: {
+    color: colors.signalActive,
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
+  toolsBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 5,
+    backgroundColor: '#0F1319',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.surfaceBorder,
+    gap: 4,
+  },
+  toolsBarScroll: {
+    gap: 4,
+    alignItems: 'center',
+    paddingRight: 8,
+  },
+  toolsBarLabel: {
+    color: colors.textMuted,
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 1,
+    marginRight: 6,
+  },
+  toolIconBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 4,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  toolIconText: {
+    color: colors.textPrimary,
+    fontSize: 10,
+    fontWeight: '700',
+  },
+});

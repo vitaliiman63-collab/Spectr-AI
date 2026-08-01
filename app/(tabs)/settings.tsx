@@ -1,0 +1,500 @@
+import React from 'react';
+import { View, Text, ScrollView, StyleSheet, Pressable, Switch } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { MaterialIcons } from '@expo/vector-icons';
+import { colors, spacing, borderRadius } from '@/constants/theme';
+import { useSettings } from '@/hooks/useSettings';
+import { useAlert } from '@/template';
+import { useLanguage } from '@/hooks/useLanguage';
+import { SUPPORTED_LANGUAGES, Language } from '@/services/i18n';
+
+const SAMPLE_RATES = [22050, 44100, 48000] as const;
+const EXPORT_FORMATS = ['mp3', 'wav'] as const;
+
+export default function SettingsScreen() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { settings, loaded, updateSetting, resetSettings } = useSettings();
+  const { showAlert } = useAlert();
+  const { t, language, setLanguage } = useLanguage();
+
+  const handleReset = () => {
+    showAlert(t('settings.resetTitle'), t('settings.resetMsg'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('common.reset'), style: 'destructive', onPress: resetSettings },
+    ]);
+  };
+
+  const getSampleRateHint = () => {
+    if (settings.sampleRate === 22050) return t('settings.sampleRateLow');
+    if (settings.sampleRate === 44100) return t('settings.sampleRateMid');
+    return t('settings.sampleRateHigh');
+  };
+
+  const getSensitivityLabel = (value: number): string => {
+    if (value >= 0.8) return t('settings.sensHighLabel');
+    if (value >= 0.6) return t('settings.sensBalanced');
+    return t('settings.sensStrict');
+  };
+
+  const getSensitivityHint = (value: number): string => {
+    if (value < 0.5) return t('settings.sensHintLow');
+    if (value < 0.75) return t('settings.sensHintMid');
+    return t('settings.sensHintHigh');
+  };
+
+  if (!loaded) {
+    return (
+      <View style={[styles.container, { paddingTop: insets.top }]}>
+        <View style={styles.loadingContainer}>
+          <MaterialIcons name="settings" size={32} color={colors.textMuted} />
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      <View style={styles.header}>
+        <MaterialIcons name="settings" size={22} color={colors.accentPrimary} />
+        <Text style={styles.title}>{t('settings.title')}</Text>
+        <Pressable onPress={handleReset} hitSlop={12}>
+          <MaterialIcons name="restart-alt" size={20} color={colors.textSecondary} />
+        </Pressable>
+      </View>
+
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Language */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('settings.languageTitle')}</Text>
+          <View style={styles.sectionCard}>
+            <View style={styles.settingBlock}>
+              <View style={styles.settingHeader}>
+                <MaterialIcons name="language" size={18} color={colors.accentPrimary} />
+                <Text style={styles.settingLabel}>{t('settings.interfaceLanguage')}</Text>
+              </View>
+              <View style={styles.langRow}>
+                {SUPPORTED_LANGUAGES.map((lang) => {
+                  const isActive = language === lang.code;
+                  return (
+                    <Pressable
+                      key={lang.code}
+                      style={[styles.langCard, isActive && styles.langCardActive]}
+                      onPress={() => setLanguage(lang.code as Language)}
+                    >
+                      <Text style={[styles.langFlag, isActive && styles.langFlagActive]}>
+                        {lang.code === 'ru' ? 'РУ' : 'EN'}
+                      </Text>
+                      <Text style={[styles.langName, isActive && styles.langNameActive]}>
+                        {lang.nativeName}
+                      </Text>
+                      {isActive ? (
+                        <View style={styles.langCheck}>
+                          <MaterialIcons name="check-circle" size={16} color={colors.accentPrimary} />
+                        </View>
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text style={styles.hintText}>{t('settings.languageDesc')}</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Privacy & Processing */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('settings.privacyTitle')}</Text>
+          <View style={styles.sectionCard}>
+            <View style={styles.toggleRow}>
+              <View style={styles.toggleInfo}>
+                <MaterialIcons name="shield" size={18} color={colors.signalActive} />
+                <View style={styles.toggleTexts}>
+                  <Text style={styles.toggleLabel}>{t('settings.localProcessing')}</Text>
+                  <Text style={styles.toggleDescription}>{t('settings.localProcessingDesc')}</Text>
+                </View>
+              </View>
+              <Switch
+                value={settings.localProcessing}
+                onValueChange={(v) => updateSetting('localProcessing', v)}
+                trackColor={{ false: colors.surfaceElevated, true: `${colors.signalActive}60` }}
+                thumbColor={settings.localProcessing ? colors.signalActive : colors.textMuted}
+              />
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.toggleRow}>
+              <View style={styles.toggleInfo}>
+                <MaterialIcons
+                  name={settings.cloudAnalysis ? 'cloud' : 'cloud-off'}
+                  size={18}
+                  color={settings.cloudAnalysis ? colors.accentPrimary : colors.textSecondary}
+                />
+                <View style={styles.toggleTexts}>
+                  <Text style={styles.toggleLabel}>{t('settings.cloudAnalysis')}</Text>
+                  <Text style={styles.toggleDescription}>
+                    {settings.cloudAnalysis ? t('settings.cloudOn') : t('settings.cloudOff')}
+                  </Text>
+                </View>
+              </View>
+              <Switch
+                value={settings.cloudAnalysis}
+                onValueChange={(v) => {
+                  if (v) {
+                    showAlert(
+                      t('settings.cloudEnableTitle'),
+                      t('settings.cloudEnableMsg'),
+                      [
+                        { text: t('common.cancel'), style: 'cancel' },
+                        { text: t('common.enable'), onPress: () => updateSetting('cloudAnalysis', true) },
+                      ]
+                    );
+                  } else {
+                    updateSetting('cloudAnalysis', false);
+                  }
+                }}
+                trackColor={{ false: colors.surfaceElevated, true: `${colors.accentPrimary}60` }}
+                thumbColor={settings.cloudAnalysis ? colors.accentPrimary : colors.textMuted}
+              />
+            </View>
+          </View>
+        </View>
+
+        {/* Audio Settings */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('settings.audioTitle')}</Text>
+          <View style={styles.sectionCard}>
+            <View style={styles.settingBlock}>
+              <View style={styles.settingHeader}>
+                <MaterialIcons name="mic" size={18} color={colors.textSecondary} />
+                <Text style={styles.settingLabel}>{t('settings.sampleRate')}</Text>
+                <Text style={styles.settingValueSmall}>{(settings.sampleRate / 1000).toFixed(1)} kHz</Text>
+              </View>
+              <View style={styles.chipRow}>
+                {SAMPLE_RATES.map((rate) => {
+                  const isActive = settings.sampleRate === rate;
+                  return (
+                    <Pressable
+                      key={rate}
+                      style={[styles.chip, isActive && styles.chipActive]}
+                      onPress={() => updateSetting('sampleRate', rate)}
+                    >
+                      <Text style={[styles.chipText, isActive && styles.chipTextActive]}>
+                        {rate === 22050 ? '22.05' : rate === 44100 ? '44.1' : '48'} kHz
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text style={styles.hintText}>{getSampleRateHint()}</Text>
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.settingBlock}>
+              <View style={styles.settingHeader}>
+                <MaterialIcons name="hearing" size={18} color={colors.textSecondary} />
+                <Text style={styles.settingLabel}>{t('settings.bitDepth')}</Text>
+              </View>
+              <View style={styles.chipRow}>
+                {(['16-bit', '24-bit'] as const).map((depth) => {
+                  const isActive = settings.bitDepth === depth;
+                  return (
+                    <Pressable
+                      key={depth}
+                      style={[styles.chip, isActive && styles.chipActive]}
+                      onPress={() => updateSetting('bitDepth', depth)}
+                    >
+                      <Text style={[styles.chipText, isActive && styles.chipTextActive]}>
+                        {depth}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          </View>
+        </View>
+
+        {/* AI Engine */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('settings.aiTitle')}</Text>
+          <View style={styles.sectionCard}>
+            <View style={styles.settingBlock}>
+              <View style={styles.settingHeader}>
+                <MaterialIcons name="auto-awesome" size={18} color={colors.aiDetection} />
+                <Text style={styles.settingLabel}>{t('settings.aiSensitivity')}</Text>
+                <Text style={[styles.settingValueSmall, { color: getSensitivityColor(settings.aiSensitivity) }]}>
+                  {getSensitivityLabel(settings.aiSensitivity)}
+                </Text>
+              </View>
+
+              <View style={styles.sliderContainer}>
+                <Text style={styles.sliderEdge}>{t('settings.sensLow')}</Text>
+                <View style={styles.sliderTrackOuter}>
+                  <CustomSlider
+                    value={settings.aiSensitivity}
+                    onValueChange={(v) => updateSetting('aiSensitivity', v)}
+                  />
+                </View>
+                <Text style={styles.sliderEdge}>{t('settings.sensHigh')}</Text>
+              </View>
+
+              <View style={styles.thresholdPreview}>
+                <Text style={styles.thresholdLabel}>{t('settings.threshold')}</Text>
+                <Text style={[styles.thresholdValue, { color: getSensitivityColor(settings.aiSensitivity) }]}>
+                  {(settings.aiSensitivity * 100).toFixed(0)}%
+                </Text>
+              </View>
+
+              <View style={styles.sensitivityBar}>
+                {Array.from({ length: 20 }, (_, i) => {
+                  const threshold = (i + 1) / 20;
+                  const isActive = threshold <= settings.aiSensitivity;
+                  return (
+                    <View
+                      key={i}
+                      style={[
+                        styles.sensitivitySegment,
+                        {
+                          backgroundColor: isActive
+                            ? getSensitivityColor(threshold)
+                            : colors.surfaceElevated,
+                        },
+                      ]}
+                    />
+                  );
+                })}
+              </View>
+
+              <Text style={styles.hintText}>{getSensitivityHint(settings.aiSensitivity)}</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Export */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('settings.exportTitle')}</Text>
+          <View style={styles.sectionCard}>
+            <View style={styles.settingBlock}>
+              <View style={styles.settingHeader}>
+                <MaterialIcons name="file-download" size={18} color={colors.textSecondary} />
+                <Text style={styles.settingLabel}>{t('settings.defaultFormat')}</Text>
+              </View>
+              <View style={styles.formatRow}>
+                {EXPORT_FORMATS.map((fmt) => {
+                  const isActive = settings.exportFormat === fmt;
+                  return (
+                    <Pressable
+                      key={fmt}
+                      style={[styles.formatCard, isActive && styles.formatCardActive]}
+                      onPress={() => updateSetting('exportFormat', fmt)}
+                    >
+                      <MaterialIcons
+                        name={fmt === 'wav' ? 'high-quality' : 'compress'}
+                        size={22}
+                        color={isActive ? colors.accentPrimary : colors.textMuted}
+                      />
+                      <Text style={[styles.formatName, isActive && styles.formatNameActive]}>
+                        {fmt.toUpperCase()}
+                      </Text>
+                      <Text style={styles.formatDesc}>
+                        {fmt === 'wav' ? t('settings.wavDesc') : t('settings.mp3Desc')}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          </View>
+        </View>
+
+        {/* About */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('settings.aboutTitle')}</Text>
+          <Pressable
+            style={({ pressed }) => [styles.aboutRow, pressed && styles.aboutRowPressed]}
+            onPress={() => router.push('/about')}
+          >
+            <View style={styles.aboutLeft}>
+              <MaterialIcons name="info-outline" size={18} color={colors.textSecondary} />
+              <View>
+                <Text style={styles.aboutLabel}>{t('settings.aboutLabel')}</Text>
+                <Text style={styles.aboutDesc}>{t('settings.aboutDesc')}</Text>
+              </View>
+            </View>
+            <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
+          </Pressable>
+        </View>
+
+        {/* Info */}
+        <View style={styles.infoFooter}>
+          <MaterialIcons name="info-outline" size={14} color={colors.textMuted} />
+          <Text style={styles.infoFooterText}>{t('settings.footerInfo')}</Text>
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+function CustomSlider({ value, onValueChange }: { value: number; onValueChange: (v: number) => void }) {
+  const steps = [0.4, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9];
+  const currentIndex = steps.reduce((closest, step, idx) =>
+    Math.abs(step - value) < Math.abs(steps[closest] - value) ? idx : closest, 0
+  );
+
+  return (
+    <View style={sliderStyles.container}>
+      <View style={sliderStyles.track}>
+        <View style={[sliderStyles.fill, { width: `${(currentIndex / (steps.length - 1)) * 100}%` }]} />
+      </View>
+      <View style={sliderStyles.stepsRow}>
+        {steps.map((step, idx) => (
+          <Pressable
+            key={step}
+            style={[
+              sliderStyles.stepHit,
+              { left: `${(idx / (steps.length - 1)) * 100}%` },
+            ]}
+            onPress={() => onValueChange(step)}
+            hitSlop={8}
+          >
+            <View
+              style={[
+                sliderStyles.stepDot,
+                idx === currentIndex && sliderStyles.stepDotActive,
+                idx <= currentIndex && { backgroundColor: getSensitivityColor(step) },
+              ]}
+            />
+          </Pressable>
+        ))}
+      </View>
+      <View style={[sliderStyles.thumb, { left: `${(currentIndex / (steps.length - 1)) * 100}%` }]}>
+        <View style={[sliderStyles.thumbInner, { backgroundColor: getSensitivityColor(value) }]} />
+      </View>
+    </View>
+  );
+}
+
+function getSensitivityColor(value: number): string {
+  if (value >= 0.8) return colors.aiHighConfidence;
+  if (value >= 0.6) return colors.aiDetection;
+  return colors.signalActive;
+}
+
+const sliderStyles = StyleSheet.create({
+  container: { height: 40, justifyContent: 'center', position: 'relative' },
+  track: { height: 4, backgroundColor: colors.surfaceElevated, borderRadius: 2, overflow: 'hidden' },
+  fill: { height: 4, backgroundColor: colors.accentPrimary, borderRadius: 2 },
+  stepsRow: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'center' },
+  stepHit: { position: 'absolute', width: 20, height: 40, marginLeft: -10, alignItems: 'center', justifyContent: 'center' },
+  stepDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.surfaceBorder },
+  stepDotActive: { width: 8, height: 8, borderRadius: 4 },
+  thumb: { position: 'absolute', width: 24, height: 24, marginLeft: -12, top: 8, alignItems: 'center', justifyContent: 'center' },
+  thumbInner: {
+    width: 18, height: 18, borderRadius: 9, borderWidth: 3, borderColor: colors.background,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3, shadowRadius: 3, elevation: 4,
+  },
+});
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background },
+  loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  header: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
+    paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 4,
+    borderBottomWidth: 1, borderBottomColor: colors.surfaceBorder,
+  },
+  title: { color: colors.textPrimary, fontSize: 18, fontWeight: '700', flex: 1 },
+  scroll: { flex: 1 },
+  scrollContent: { padding: spacing.md, gap: spacing.lg, paddingBottom: spacing.xxl },
+  section: { gap: spacing.sm },
+  sectionTitle: {
+    color: colors.textSecondary, fontSize: 11, fontWeight: '700',
+    letterSpacing: 1.2, paddingLeft: spacing.xs,
+  },
+  sectionCard: {
+    backgroundColor: colors.surface, borderRadius: borderRadius.lg, borderWidth: 1,
+    borderColor: colors.surfaceBorder, overflow: 'hidden',
+  },
+  divider: { height: 1, backgroundColor: colors.surfaceBorder, marginHorizontal: spacing.md },
+  toggleRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: spacing.md, paddingVertical: 14,
+  },
+  toggleInfo: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm + 2, flex: 1, marginRight: spacing.sm,
+  },
+  toggleTexts: { flex: 1 },
+  toggleLabel: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
+  toggleDescription: { color: colors.textSecondary, fontSize: 11, marginTop: 2 },
+  settingBlock: { padding: spacing.md, gap: spacing.sm + 2 },
+  settingHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  settingLabel: { color: colors.textPrimary, fontSize: 14, fontWeight: '600', flex: 1 },
+  settingValueSmall: { color: colors.textSecondary, fontSize: 12, fontFamily: 'monospace', fontWeight: '600' },
+  chipRow: { flexDirection: 'row', gap: spacing.sm },
+  chip: {
+    flex: 1, paddingVertical: 10, paddingHorizontal: 12, borderRadius: borderRadius.sm,
+    backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: 'transparent', alignItems: 'center',
+  },
+  chipActive: { borderColor: colors.accentPrimary, backgroundColor: 'rgba(88, 166, 255, 0.08)' },
+  chipText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600', fontFamily: 'monospace' },
+  chipTextActive: { color: colors.accentPrimary },
+  hintText: { color: colors.textMuted, fontSize: 11, lineHeight: 16, paddingLeft: 2 },
+  sliderContainer: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  sliderTrackOuter: { flex: 1 },
+  sliderEdge: { color: colors.textMuted, fontSize: 10, fontWeight: '600', width: 36 },
+  thresholdPreview: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    backgroundColor: colors.surfaceElevated, borderRadius: borderRadius.sm,
+    paddingHorizontal: spacing.sm + 4, paddingVertical: spacing.sm,
+  },
+  thresholdLabel: { color: colors.textSecondary, fontSize: 11, fontWeight: '500' },
+  thresholdValue: { fontSize: 16, fontWeight: '700', fontFamily: 'monospace' },
+  sensitivityBar: { flexDirection: 'row', gap: 2, height: 8 },
+  sensitivitySegment: { flex: 1, borderRadius: 2 },
+  formatRow: { flexDirection: 'row', gap: spacing.sm + 4 },
+  formatCard: {
+    flex: 1, alignItems: 'center', gap: 6, paddingVertical: spacing.md, paddingHorizontal: spacing.sm,
+    borderRadius: borderRadius.md, backgroundColor: colors.surfaceElevated,
+    borderWidth: 1.5, borderColor: 'transparent',
+  },
+  formatCardActive: { borderColor: colors.accentPrimary, backgroundColor: 'rgba(88, 166, 255, 0.06)' },
+  formatName: { color: colors.textSecondary, fontSize: 15, fontWeight: '700' },
+  formatNameActive: { color: colors.accentPrimary },
+  formatDesc: { color: colors.textMuted, fontSize: 10, textAlign: 'center', lineHeight: 14 },
+  infoFooter: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: spacing.xs, paddingVertical: spacing.sm,
+  },
+  infoFooterText: { color: colors.textMuted, fontSize: 11 },
+  aboutRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    backgroundColor: colors.surface, borderRadius: borderRadius.lg, borderWidth: 1,
+    borderColor: colors.surfaceBorder, paddingHorizontal: spacing.md, paddingVertical: 14,
+  },
+  aboutRowPressed: { opacity: 0.8 },
+  aboutLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm + 2 },
+  aboutLabel: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
+  aboutDesc: { color: colors.textSecondary, fontSize: 11, marginTop: 1 },
+  langRow: { flexDirection: 'row', gap: spacing.sm + 4 },
+  langCard: {
+    flex: 1, alignItems: 'center', gap: 6, paddingVertical: spacing.md, paddingHorizontal: spacing.sm,
+    borderRadius: borderRadius.md, backgroundColor: colors.surfaceElevated,
+    borderWidth: 1.5, borderColor: 'transparent', position: 'relative',
+  },
+  langCardActive: { borderColor: colors.accentPrimary, backgroundColor: 'rgba(88, 166, 255, 0.06)' },
+  langFlag: {
+    color: colors.textMuted, fontSize: 18, fontWeight: '800', fontFamily: 'monospace', letterSpacing: 1,
+  },
+  langFlagActive: { color: colors.accentPrimary },
+  langName: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+  langNameActive: { color: colors.textPrimary },
+  langCheck: { position: 'absolute', top: 8, right: 8 },
+});

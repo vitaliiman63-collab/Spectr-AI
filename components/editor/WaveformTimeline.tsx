@@ -1,0 +1,1266 @@
+import React, { useMemo, useState, useRef, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, Pressable, PanResponder, LayoutChangeEvent, Animated } from 'react-native';
+import { MaterialIcons } from '@expo/vector-icons';
+import { colors, spacing, borderRadius } from '@/constants/theme';
+import { SelectionRegion, MOCK_MARKERS, MIN_ZOOM, MAX_ZOOM, AIMarkerData } from '@/hooks/useTimeline';
+import { useLanguage } from '@/hooks/useLanguage';
+
+interface Props {
+  selectedMarker: string | null;
+  onSelectMarker: (id: string | null) => void;
+  totalDuration?: number;
+  regions: SelectionRegion[];
+  activeRegionId: string | null;
+  onSetActiveRegion: (id: string) => void;
+  onDragCreate: (start: number, end: number) => void;
+  onUpdateHandle: (id: string, start: number, end: number) => void;
+  isLooping: boolean;
+  isPlayheadActive: boolean;
+  zoomLevel: number;
+  scrollOffset: number;
+  onZoom: (newZoom: number, anchor?: number) => void;
+  onScrollOffset: (offset: number) => void;
+  onScrollToPercent: (centerPercent: number) => void;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onResetZoom: () => void;
+  onPlayheadTimeUpdate?: (time: number | null) => void;
+  onTapSeek?: (time: number) => void;
+  manualPlayheadTime?: number | null;
+  freqZoomRange?: 'full' | 'low' | 'mid' | 'high';
+  onFreqZoomChange?: (range: 'full' | 'low' | 'mid' | 'high') => void;
+}
+
+export type { SelectionRegion } from '@/hooks/useTimeline';
+
+const OVERVIEW_HEIGHT = 48;
+const DETAIL_HEIGHT = 100;
+const FREQ_HEIGHT = 40;
+const FREQ_BANDS = 5;
+
+const formatTime = (s: number) => {
+  const m = Math.floor(s / 60);
+  const sec = Math.floor(s % 60);
+  return `${m}:${sec.toString().padStart(2, '0')}`;
+};
+
+const formatPrecise = (s: number) => {
+  const m = Math.floor(s / 60);
+  const sec = (s % 60).toFixed(1);
+  return `${m}:${sec.padStart(4, '0')}`;
+};
+
+export function WaveformTimeline({
+  selectedMarker,
+  onSelectMarker,
+  totalDuration = 120,
+  regions,
+  activeRegionId,
+  onSetActiveRegion,
+  onDragCreate,
+  onUpdateHandle,
+  isLooping,
+  isPlayheadActive,
+  zoomLevel,
+  scrollOffset,
+  onZoom,
+  onScrollOffset,
+  onScrollToPercent,
+  onZoomIn,
+  onZoomOut,
+  onResetZoom,
+  onPlayheadTimeUpdate,
+  onTapSeek,
+  manualPlayheadTime,
+  freqZoomRange = 'full',
+  onFreqZoomChange,
+}: Props) {
+  const { t } = useLanguage();
+  const [detailWidth, setDetailWidth] = useState(300);
+  const [overviewWidth, setOverviewWidth] = useState(300);
+  const [isDragging, setIsDragging] = useState<'start' | 'end' | null>(null);
+  const initialSel = useRef<{ start: number; end: number } | null>(null);
+  const dragStart = useRef(0);
+  const pinchInfo = useRef<{ d: number; z: number; c: number } | null>(null);
+  const scrollDragRef = useRef(0);
+  const loopAnim = useRef(new Animated.Value(0)).current;
+  const playheadAnim = useRef(new Animated.Value(0)).current;
+  const fadeAnim = useRef(new Animated.Value(1)).current;
+
+  const overviewDragMode = useRef<'move' | 'jump'>('jump');
+  const overviewDragStart = useRef(0);
+  const overviewDragOffset = useRef(0);
+  const scrollOffsetRef = useRef(scrollOffset);
+
+  const [visualOffset, setVisualOffset] = useState(scrollOffset);
+  const visualOffsetRef = useRef(scrollOffset);
+  const animFrameRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    scrollOffsetRef.current = scrollOffset;
+  }, [scrollOffset]);
+
+  useEffect(() => {
+    visualOffsetRef.current = visualOffset;
+  }, [visualOffset]);
+
+  useEffect(() => {
+    if (animFrameRef.current != null) {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
+    }
+    const startVal = visualOffsetRef.current;
+    const endVal = scrollOffset;
+    const delta = endVal - startVal;
+    if (Math.abs(delta) < 0.0001) return;
+    if (Math.abs(delta) < 0.04) {
+      setVisualOffset(endVal);
+      return;
+    }
+    const startTime = Date.now();
+    const duration = 320;
+    const tick = () => {
+      const elapsed = Date.now() - startTime;
+      const t1 = Math.min(1, elapsed / duration);
+      const ease = 1 - Math.pow(1 - t1, 3);
+      setVisualOffset(startVal + delta * ease);
+      if (t1 < 1) {
+        animFrameRef.current = requestAnimationFrame(tick);
+      } else {
+        animFrameRef.current = null;
+      }
+    };
+    animFrameRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (animFrameRef.current != null) cancelAnimationFrame(animFrameRef.current);
+    };
+  }, [scrollOffset]);
+
+  const lastActiveIdRef = useRef(activeRegionId);
+  useEffect(() => {
+    if (lastActiveIdRef.current !== activeRegionId && activeRegionId !== null) {
+      fadeAnim.setValue(0.25);
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 380,
+        useNativeDriver: false,
+      }).start();
+    }
+    lastActiveIdRef.current = activeRegionId;
+  }, [activeRegionId, fadeAnim]);
+
+  const visibleRange = 1 / zoomLevel;
+  const viewStart = visualOffset;
+  const viewEnd = visualOffset + visibleRange;
+  const activeRegion = regions.find((r) => r.id === activeRegionId) ?? regions[0] ?? null;
+
+  useEffect(() => {
+    let anim: Animated.CompositeAnimation | null = null;
+    if (isLooping) {
+      anim = Animated.loop(
+        Animated.sequence([
+          Animated.timing(loopAnim, { toValue: 1, duration: 900, useNativeDriver: false }),
+          Animated.timing(loopAnim, { toValue: 0, duration: 900, useNativeDriver: false }),
+        ])
+      );
+      anim.start();
+    } else {
+      loopAnim.setValue(0);
+    }
+    return () => {
+      anim?.stop();
+    };
+  }, [isLooping, loopAnim]);
+
+  useEffect(() => {
+    if (!isPlayheadActive || !activeRegion) {
+      playheadAnim.setValue(0);
+      return;
+    }
+    const durMs = Math.max(500, activeRegion.duration * 1000);
+    playheadAnim.setValue(0);
+    const anim = Animated.loop(
+      Animated.timing(playheadAnim, {
+        toValue: 1,
+        duration: durMs,
+        useNativeDriver: false,
+      })
+    );
+    anim.start();
+    return () => {
+      anim.stop();
+    };
+  }, [isPlayheadActive, activeRegion?.id, activeRegion?.duration, playheadAnim]);
+
+  useEffect(() => {
+    if (!isPlayheadActive || !activeRegion) {
+      if (onPlayheadTimeUpdate) onPlayheadTimeUpdate(null);
+      return;
+    }
+    let lastReport = 0;
+    const listener = playheadAnim.addListener(({ value }) => {
+      const now = Date.now();
+      if (now - lastReport < 80) return;
+      lastReport = now;
+      const time = activeRegion.startTime + value * activeRegion.duration;
+      if (onPlayheadTimeUpdate) onPlayheadTimeUpdate(time);
+    });
+    return () => {
+      playheadAnim.removeListener(listener);
+    };
+  }, [isPlayheadActive, activeRegion?.id, activeRegion?.startTime, activeRegion?.duration, playheadAnim, onPlayheadTimeUpdate]);
+
+  const applyZoom = useCallback((p: number) => (p - viewStart) / visibleRange, [viewStart, visibleRange]);
+  const isInView = useCallback((p: number) => p >= viewStart && p <= viewEnd, [viewStart, viewEnd]);
+
+  const waveformData = useMemo(() => {
+    const data: number[] = [];
+    for (let i = 0; i < 280; i++) {
+      const base = Math.sin(i * 0.15) * 0.3;
+      const noise = (Math.random() - 0.5) * 0.4;
+      const burst = MOCK_MARKERS.some((m) => Math.abs(i - (m.timeSeconds / totalDuration) * 280) < 3)
+        ? Math.random() * 0.3 + 0.2
+        : 0;
+      data.push(Math.max(-1, Math.min(1, base + noise + burst)));
+    }
+    return data;
+  }, [totalDuration]);
+
+  const frequencyData = useMemo(() => {
+    const cols = 280;
+    const data: number[][] = [];
+    for (let i = 0; i < cols; i++) {
+      const col: number[] = [];
+      for (let b = 0; b < FREQ_BANDS; b++) {
+        const base = Math.sin(i * 0.08 + b * 1.2) * 0.35 + 0.4;
+        const noise = Math.random() * 0.25;
+        const markerBoost = MOCK_MARKERS.some((m) => Math.abs(i - (m.timeSeconds / totalDuration) * cols) < 2)
+          ? (b === 1 || b === 2 ? 0.35 : 0.15)
+          : 0;
+        col.push(Math.max(0, Math.min(1, base + noise + markerBoost)));
+      }
+      data.push(col);
+    }
+    return data;
+  }, [totalDuration]);
+
+  const overviewBars = useMemo(() => {
+    const target = 100;
+    const groupSize = Math.max(1, Math.floor(waveformData.length / target));
+    const out: number[] = [];
+    for (let i = 0; i < target; i++) {
+      let peak = 0;
+      for (let j = 0; j < groupSize; j++) {
+        const v = Math.abs(waveformData[i * groupSize + j] || 0);
+        if (v > peak) peak = v;
+      }
+      out.push(peak);
+    }
+    return out;
+  }, [waveformData]);
+
+  const visibleBars = useMemo(() => {
+    if (zoomLevel === 1) {
+      return waveformData.map((amp, idx) => ({ amp, percent: idx / waveformData.length, freqIdx: idx }));
+    }
+    const startIdx = Math.floor(viewStart * waveformData.length);
+    const endIdx = Math.ceil(viewEnd * waveformData.length);
+    return waveformData.slice(startIdx, endIdx).map((amp, idx) => ({
+      amp,
+      percent: (startIdx + idx) / waveformData.length,
+      freqIdx: startIdx + idx,
+    }));
+  }, [waveformData, viewStart, viewEnd, zoomLevel]);
+
+  const handleDetailLayout = (e: LayoutChangeEvent) => setDetailWidth(e.nativeEvent.layout.width);
+  const handleOverviewLayout = (e: LayoutChangeEvent) => setOverviewWidth(e.nativeEvent.layout.width);
+
+  const startHandleResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        if (!activeRegion) return;
+        setIsDragging('start');
+        initialSel.current = { start: activeRegion.startPercent, end: activeRegion.endPercent };
+      },
+      onPanResponderMove: (_, gs) => {
+        if (!initialSel.current || !activeRegion) return;
+        const realDelta = (gs.dx / detailWidth) * visibleRange;
+        onUpdateHandle(activeRegion.id, initialSel.current.start + realDelta, initialSel.current.end);
+      },
+      onPanResponderRelease: () => setIsDragging(null),
+    })
+  ).current;
+
+  const endHandleResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        if (!activeRegion) return;
+        setIsDragging('end');
+        initialSel.current = { start: activeRegion.startPercent, end: activeRegion.endPercent };
+      },
+      onPanResponderMove: (_, gs) => {
+        if (!initialSel.current || !activeRegion) return;
+        const realDelta = (gs.dx / detailWidth) * visibleRange;
+        onUpdateHandle(activeRegion.id, initialSel.current.start, initialSel.current.end + realDelta);
+      },
+      onPanResponderRelease: () => setIsDragging(null),
+    })
+  ).current;
+
+  const detailResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gs) => Math.abs(gs.dx) > 4,
+      onPanResponderGrant: (evt) => {
+        const touches = evt.nativeEvent.touches;
+        if (touches.length === 2) {
+          const t1 = touches[0];
+          const t2 = touches[1];
+          pinchInfo.current = {
+            d: Math.hypot(t1.pageX - t2.pageX, t1.pageY - t2.pageY),
+            z: zoomLevel,
+            c: viewStart + visibleRange / 2,
+          };
+        } else {
+          dragStart.current = viewStart + (evt.nativeEvent.locationX / detailWidth) * visibleRange;
+        }
+      },
+      onPanResponderMove: (evt, gs) => {
+        const touches = evt.nativeEvent.touches;
+        if (touches.length === 2) {
+          const t1 = touches[0];
+          const t2 = touches[1];
+          const distance = Math.hypot(t1.pageX - t2.pageX, t1.pageY - t2.pageY);
+          if (!pinchInfo.current) {
+            pinchInfo.current = { d: distance, z: zoomLevel, c: viewStart + visibleRange / 2 };
+            return;
+          }
+          const scale = distance / pinchInfo.current.d;
+          onZoom(pinchInfo.current.z * scale, pinchInfo.current.c);
+        } else {
+          if (regions.length > 1) return;
+          const visualPct = evt.nativeEvent.locationX / detailWidth;
+          const realPct = viewStart + visualPct * visibleRange;
+          onDragCreate(dragStart.current, realPct);
+        }
+      },
+      onPanResponderRelease: (evt, gs) => {
+        pinchInfo.current = null;
+        // Tap-to-seek: if minimal movement, treat as tap and set playhead
+        if (Math.abs(gs.dx) < 5 && Math.abs(gs.dy) < 5 && onTapSeek) {
+          const visualPct = evt.nativeEvent.locationX / Math.max(1, detailWidth);
+          const realPct = viewStart + visualPct * visibleRange;
+          const time = Math.max(0, Math.min(totalDuration, realPct * totalDuration));
+          onTapSeek(time);
+        }
+      },
+    })
+  ).current;
+
+  const scrollBarResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        scrollDragRef.current = scrollOffset;
+      },
+      onPanResponderMove: (_, gs) => {
+        const delta = gs.dx / detailWidth;
+        const maxOff = Math.max(0, 1 - visibleRange);
+        onScrollOffset(Math.max(0, Math.min(maxOff, scrollDragRef.current + delta)));
+      },
+    })
+  ).current;
+
+  const overviewResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: (evt) => {
+        const x = evt.nativeEvent.locationX;
+        const pct = Math.max(0, Math.min(1, x / Math.max(1, overviewWidth)));
+        const currRange = 1 / zoomLevel;
+        const currStart = scrollOffsetRef.current;
+        const currEnd = currStart + currRange;
+        const inViewport = pct >= currStart && pct <= currEnd;
+        overviewDragStart.current = pct;
+        overviewDragOffset.current = currStart;
+        overviewDragMode.current = inViewport && zoomLevel > 1 ? 'move' : 'jump';
+        if (overviewDragMode.current === 'jump') {
+          onScrollToPercent(pct);
+        }
+      },
+      onPanResponderMove: (evt) => {
+        const x = evt.nativeEvent.locationX;
+        const pct = Math.max(0, Math.min(1, x / Math.max(1, overviewWidth)));
+        const currRange = 1 / zoomLevel;
+        if (overviewDragMode.current === 'move') {
+          const delta = pct - overviewDragStart.current;
+          const newStart = overviewDragOffset.current + delta;
+          onScrollOffset(Math.max(0, Math.min(1 - currRange, newStart)));
+        } else {
+          onScrollToPercent(pct);
+        }
+      },
+    })
+  ).current;
+
+  const labelTimes = Array.from({ length: 5 }, (_, i) => (viewStart + (i / 4) * visibleRange) * totalDuration);
+  const visibleSeconds = visibleRange * totalDuration;
+  const formatLabel = (s: number) => {
+    if (visibleSeconds < 5) return s.toFixed(2) + 's';
+    if (visibleSeconds < 30) return s.toFixed(1) + 's';
+    return formatTime(s);
+  };
+
+  const loopBorder = loopAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [colors.accentPrimary, colors.signalActive],
+  });
+  const loopBg = loopAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['rgba(88,166,255,0.08)', 'rgba(63,185,80,0.18)'],
+  });
+
+  const playheadLeft = activeRegion
+    ? playheadAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [
+          `${applyZoom(activeRegion.startPercent) * 100}%`,
+          `${applyZoom(activeRegion.endPercent) * 100}%`,
+        ],
+      })
+    : null;
+
+  const overviewPlayheadLeft = activeRegion
+    ? playheadAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: [
+          `${activeRegion.startPercent * 100}%`,
+          `${activeRegion.endPercent * 100}%`,
+        ],
+      })
+    : null;
+
+  const freqBandLabels = [
+    t('editor.freqLow'),
+    t('editor.freqMidLow'),
+    t('editor.freqMid'),
+    t('editor.freqMidHigh'),
+    t('editor.freqHigh'),
+  ];
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <MaterialIcons name="timeline" size={14} color={colors.accentPrimary} />
+        <Text style={styles.title}>{t('editor.timeline')}</Text>
+        <View style={styles.zoomControls}>
+          <Pressable
+            style={[styles.zoomBtn, zoomLevel <= MIN_ZOOM && styles.zoomBtnDisabled]}
+            onPress={onZoomOut}
+            disabled={zoomLevel <= MIN_ZOOM}
+            hitSlop={6}
+          >
+            <MaterialIcons name="zoom-out" size={14} color={zoomLevel <= MIN_ZOOM ? colors.textMuted : colors.textPrimary} />
+          </Pressable>
+          <Pressable style={styles.zoomLabel} onPress={onResetZoom} hitSlop={6}>
+            <Text style={styles.zoomLabelText}>{zoomLevel.toFixed(1)}x</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.zoomBtn, zoomLevel >= MAX_ZOOM && styles.zoomBtnDisabled]}
+            onPress={onZoomIn}
+            disabled={zoomLevel >= MAX_ZOOM}
+            hitSlop={6}
+          >
+            <MaterialIcons name="zoom-in" size={14} color={zoomLevel >= MAX_ZOOM ? colors.textMuted : colors.textPrimary} />
+          </Pressable>
+        </View>
+        <Text style={styles.duration}>{formatTime(totalDuration)}</Text>
+      </View>
+
+      {/* OVERVIEW PANEL */}
+      <View style={styles.panelLabel}>
+        <MaterialIcons name="map" size={10} color={colors.textMuted} />
+        <Text style={styles.panelLabelText}>{t('editor.overview')}</Text>
+        <Text style={styles.panelLabelHint}>{t('editor.overviewHint')}</Text>
+      </View>
+      <View
+        style={styles.overviewContainer}
+        onLayout={handleOverviewLayout}
+        {...overviewResponder.panHandlers}
+      >
+        <View style={styles.overviewCenter} />
+        <View style={styles.overviewWave} pointerEvents="none">
+          {overviewBars.map((amp, idx) => {
+            const percent = idx / overviewBars.length;
+            const inView = percent >= viewStart && percent <= viewEnd;
+            const height = Math.max(2, amp * (OVERVIEW_HEIGHT - 8));
+            return (
+              <View
+                key={`ov-${idx}`}
+                style={[
+                  styles.overviewBar,
+                  { height, backgroundColor: inView ? '#42E8D8' : '#1E5F58' },
+                ]}
+              />
+            );
+          })}
+        </View>
+        {regions.map((r) => (
+          <View
+            key={`ov-r-${r.id}`}
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: 2,
+              bottom: 2,
+              left: `${r.startPercent * 100}%`,
+              width: `${Math.max(0.5, (r.endPercent - r.startPercent) * 100)}%`,
+              backgroundColor: r.id === activeRegionId ? 'rgba(63,185,80,0.35)' : 'rgba(88,166,255,0.25)',
+              borderRadius: 2,
+            }}
+          />
+        ))}
+        {MOCK_MARKERS.map((m) => {
+          const p = m.timeSeconds / totalDuration;
+          return (
+            <View
+              key={`ov-m-${m.id}`}
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                top: 2,
+                left: `${p * 100}%`,
+                width: 3,
+                height: 6,
+                marginLeft: -1,
+                backgroundColor: m.confidence >= 0.8 ? colors.aiHighConfidence : colors.aiDetection,
+                borderRadius: 1,
+              }}
+            />
+          );
+        })}
+        {/* Overview playhead */}
+        {isPlayheadActive && activeRegion && overviewPlayheadLeft ? (
+          <Animated.View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: 0,
+              bottom: 0,
+              left: overviewPlayheadLeft,
+              width: 2,
+              marginLeft: -1,
+              backgroundColor: colors.signalActive,
+              zIndex: 8,
+            }}
+          />
+        ) : null}
+        {/* Viewport rectangle - draggable */}
+        <View
+          pointerEvents="none"
+          style={[
+            styles.viewportBox,
+            {
+              left: `${viewStart * 100}%`,
+              width: `${visibleRange * 100}%`,
+            },
+          ]}
+        >
+          <View style={styles.viewportEdge} />
+          <View style={styles.viewportCenter}>
+            <MaterialIcons name="drag-indicator" size={12} color={colors.background} />
+          </View>
+          <View style={styles.viewportEdgeRight} />
+        </View>
+      </View>
+
+      {/* SELECTION INFO */}
+      {activeRegion ? (
+        <Animated.View style={[styles.selectionBadge, isLooping && styles.selectionBadgeLoop, { opacity: fadeAnim }]}>
+          {isLooping ? (
+            <MaterialIcons name="loop" size={14} color={colors.signalActive} />
+          ) : (
+            <MaterialIcons name="crop" size={14} color={colors.accentPrimary} />
+          )}
+          <Text style={[styles.selectionLabel, isLooping && { color: colors.signalActive }]}>
+            {regions.length > 1 ? t('editor.regions', { count: regions.length }) : t('editor.selection')}
+          </Text>
+          {regions.length === 1 ? (
+            <>
+              <Text style={[styles.selectionTime, isLooping && { color: colors.signalActive }]}>
+                {formatPrecise(activeRegion.startTime)}
+              </Text>
+              <MaterialIcons name="arrow-right-alt" size={14} color={colors.textMuted} />
+              <Text style={[styles.selectionTime, isLooping && { color: colors.signalActive }]}>
+                {formatPrecise(activeRegion.endTime)}
+              </Text>
+            </>
+          ) : (
+            <Text style={styles.selectionTime}>
+              {t('editor.activeRegion', { num: regions.findIndex((r) => r.id === activeRegion.id) + 1 })}
+            </Text>
+          )}
+          <View style={[styles.durBadge, isLooping && { backgroundColor: colors.signalActive }]}>
+            <Text style={styles.durBadgeText}>
+              {activeRegion.duration < 60 ? `${activeRegion.duration.toFixed(1)}s` : formatPrecise(activeRegion.duration)}
+            </Text>
+          </View>
+        </Animated.View>
+      ) : (
+        <View style={styles.hint}>
+          <MaterialIcons name="touch-app" size={13} color={colors.textMuted} />
+          <Text style={styles.hintText}>{t('editor.pinchHint')}</Text>
+        </View>
+      )}
+
+      {/* DETAIL PANEL */}
+      <View style={styles.panelLabel}>
+        <MaterialIcons name="zoom-in" size={10} color={colors.textMuted} />
+        <Text style={styles.panelLabelText}>{t('editor.detail')}</Text>
+        <View style={{ flex: 1 }} />
+        <Text style={styles.panelLabelHint}>{visibleSeconds.toFixed(1)}s window</Text>
+      </View>
+
+      <View style={styles.timeLabels}>
+        {labelTimes.map((time, i) => (
+          <Text key={i} style={styles.timeLabel}>
+            {formatLabel(time)}
+          </Text>
+        ))}
+      </View>
+
+      <View style={styles.waveformContainer} onLayout={handleDetailLayout} {...detailResponder.panHandlers}>
+        <View style={styles.waveformCenter} />
+
+        <View style={styles.waveform} pointerEvents="none">
+          {visibleBars.map((bar, idx) => {
+            const height = Math.max(2, Math.abs(bar.amp) * 54);
+            const inActive = activeRegion
+              ? bar.percent >= activeRegion.startPercent && bar.percent <= activeRegion.endPercent
+              : false;
+            const inAny = regions.some((r) => bar.percent >= r.startPercent && bar.percent <= r.endPercent);
+            const color = bar.amp > 0.5 ? '#42E8D8' : bar.amp > 0.3 ? '#2FA8A0' : '#1E7A72';
+            return <View key={`b-${idx}`} style={[styles.waveBar, { height, backgroundColor: color }]} />;
+          })}
+        </View>
+
+        {regions.map((region) => {
+          if (region.endPercent < viewStart || region.startPercent > viewEnd) return null;
+          const vS = Math.max(0, applyZoom(region.startPercent));
+          const vE = Math.min(1, applyZoom(region.endPercent));
+          const isActive = activeRegion?.id === region.id;
+          const looping = isActive && isLooping;
+          return (
+            <Pressable
+              key={region.id}
+              style={{
+                position: 'absolute',
+                top: 0,
+                bottom: 0,
+                left: `${vS * 100}%`,
+                width: `${(vE - vS) * 100}%`,
+                zIndex: isActive ? 4 : 3,
+              }}
+              onPress={() => onSetActiveRegion(region.id)}
+            >
+              {looping ? (
+                <Animated.View style={[styles.regionBox, styles.regionOverlay, { borderColor: loopBorder, backgroundColor: loopBg }]} />
+              ) : isActive ? (
+                <Animated.View
+                  style={[
+                    styles.regionBox,
+                    styles.regionOverlay,
+                    {
+                      borderColor: 'rgba(255,255,255,0.55)',
+                      backgroundColor: 'rgba(180,180,180,0.22)',
+                      opacity: fadeAnim,
+                    },
+                  ]}
+                />
+              ) : (
+                <View
+                  style={[
+                    styles.regionBox,
+                    {
+                      borderColor: 'rgba(255,255,255,0.35)',
+                      backgroundColor: 'rgba(180,180,180,0.1)',
+                      borderStyle: 'dashed',
+                    },
+                  ]}
+                />
+              )}
+              {region.fromMarker ? (
+                <View style={styles.markerBadge}>
+                  <Text style={styles.markerBadgeText}>#{region.fromMarker}</Text>
+                </View>
+              ) : null}
+              {looping ? (
+                <View style={styles.loopBadge}>
+                  <MaterialIcons name="loop" size={9} color={colors.background} />
+                  <Text style={styles.loopBadgeText}>LOOP</Text>
+                </View>
+              ) : null}
+            </Pressable>
+          );
+        })}
+
+        {isPlayheadActive && activeRegion && playheadLeft ? (
+          <Animated.View pointerEvents="none" style={[styles.playhead, { left: playheadLeft }]}>
+            <View style={styles.playheadHead} />
+            <View style={styles.playheadLine} />
+            <View style={styles.playheadTriangle} />
+          </Animated.View>
+        ) : manualPlayheadTime !== null && manualPlayheadTime !== undefined ? (() => {
+          const p = manualPlayheadTime / totalDuration;
+          if (!isInView(p)) return null;
+          const leftPct = applyZoom(p) * 100;
+          return (
+            <View pointerEvents="none" style={[styles.playhead, { left: `${leftPct}%` }]}>
+              <View style={styles.playheadHead} />
+              <View style={styles.playheadLine} />
+              <View style={styles.playheadTriangle} />
+            </View>
+          );
+        })() : null}
+
+        {activeRegion && isInView(activeRegion.startPercent) ? (
+          <View
+            style={[styles.handleC, { left: `${applyZoom(activeRegion.startPercent) * 100}%` }]}
+            {...startHandleResponder.panHandlers}
+          >
+            <View style={[styles.handleLine, isDragging === 'start' && styles.handleLineActive]} />
+            <View style={[styles.handleGrip, isDragging === 'start' && styles.handleGripActive]}>
+              <View style={styles.gripBar} />
+              <View style={styles.gripBar} />
+            </View>
+          </View>
+        ) : null}
+
+        {activeRegion && isInView(activeRegion.endPercent) ? (
+          <View
+            style={[styles.handleC, { left: `${applyZoom(activeRegion.endPercent) * 100}%` }]}
+            {...endHandleResponder.panHandlers}
+          >
+            <View style={[styles.handleLine, isDragging === 'end' && styles.handleLineActive]} />
+            <View style={[styles.handleGrip, isDragging === 'end' && styles.handleGripActive]}>
+              <View style={styles.gripBar} />
+              <View style={styles.gripBar} />
+            </View>
+          </View>
+        ) : null}
+
+        {MOCK_MARKERS.map((marker) => {
+          const realPercent = marker.timeSeconds / totalDuration;
+          if (!isInView(realPercent)) return null;
+          const visualPercent = applyZoom(realPercent);
+          const isHigh = marker.confidence >= 0.8;
+          const isSelected = selectedMarker === marker.id;
+          return (
+            <Pressable
+              key={marker.id}
+              style={[styles.markerHit, { left: `${visualPercent * 100}%` }]}
+              onPress={() => onSelectMarker(isSelected ? null : marker.id)}
+              hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+            >
+              <View
+                style={[
+                  styles.markerTri,
+                  {
+                    borderBottomColor: isHigh ? colors.aiHighConfidence : colors.aiDetection,
+                    opacity: isSelected ? 1 : 0.85,
+                  },
+                ]}
+              />
+              {isSelected ? <View style={styles.markerLine} /> : null}
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {/* FREQUENCY / SPECTROGRAM PANEL */}
+      <View style={styles.panelLabel}>
+        <MaterialIcons name="graphic-eq" size={10} color={colors.textMuted} />
+        <Text style={styles.panelLabelText}>{t('editor.freqPanelTitle')}</Text>
+        <View style={{ flex: 1 }} />
+        {onFreqZoomChange ? (
+          <View style={styles.freqZoomChips}>
+            {(['full', 'low', 'mid', 'high'] as const).map((range) => {
+              const isActive = freqZoomRange === range;
+              return (
+                <Pressable
+                  key={range}
+                  style={[styles.freqZoomChip, isActive && styles.freqZoomChipActive]}
+                  onPress={() => onFreqZoomChange(range)}
+                  hitSlop={4}
+                >
+                  <Text style={[styles.freqZoomChipText, isActive && styles.freqZoomChipTextActive]}>
+                    {t(`editor.freqZoom${range.charAt(0).toUpperCase() + range.slice(1)}`)}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+      </View>
+      <View style={styles.freqRow}>
+        <View style={styles.freqLabels} pointerEvents="none">
+          {(() => {
+            let labels = freqBandLabels;
+            if (freqZoomRange === 'low') labels = [t('editor.freqLow'), '250Hz', '500Hz', '750Hz', '1kHz'];
+            else if (freqZoomRange === 'mid') labels = ['500Hz', '1kHz', '2kHz', '3kHz', '4kHz'];
+            else if (freqZoomRange === 'high') labels = ['4kHz', '6kHz', '10kHz', '14kHz', '20kHz'];
+            return labels.map((label, i) => (
+              <Text key={i} style={styles.freqLabel}>{label}</Text>
+            ));
+          })()}
+        </View>
+        <View style={styles.freqContainer}>
+          <View style={styles.freqGrid} pointerEvents="none">
+            {(() => {
+              const startIdx = zoomLevel === 1 ? 0 : Math.floor(viewStart * frequencyData.length);
+              const endIdx = zoomLevel === 1 ? frequencyData.length : Math.ceil(viewEnd * frequencyData.length);
+              const slice = frequencyData.slice(startIdx, endIdx);
+              // Determine which bands to display based on freqZoomRange
+              const bandFilter = (b: number) => {
+                if (freqZoomRange === 'low') return b <= 1;
+                if (freqZoomRange === 'mid') return b >= 1 && b <= 3;
+                if (freqZoomRange === 'high') return b >= 3;
+                return true;
+              };
+              return slice.map((col, colIdx) => (
+                <View key={`fc-${colIdx}`} style={styles.freqColumn}>
+                  {col.map((intensity, bIdx) => {
+                    if (!bandFilter(bIdx)) return null;
+                    const alpha = Math.max(0.05, intensity);
+                    // For focused ranges, boost intensity for better visibility
+                    const boosted = freqZoomRange !== 'full' ? Math.min(1, intensity * 1.4) : intensity;
+                    const hue = 220 - bIdx * 40;
+                    return (
+                      <View
+                        key={`fb-${bIdx}`}
+                        style={{
+                          flex: 1,
+                          backgroundColor: `hsla(${hue}, 70%, ${30 + boosted * 40}%, ${alpha})`,
+                        }}
+                      />
+                    );
+                  })}
+                </View>
+              ));
+            })()}
+          </View>
+        </View>
+      </View>
+
+      {zoomLevel > 1 ? (
+        <View style={styles.scrollBar} {...scrollBarResponder.panHandlers}>
+          <View style={styles.scrollBarTrack} />
+          <View
+            style={[
+              styles.scrollBarThumb,
+              { left: `${viewStart * 100}%`, width: `${visibleRange * 100}%` },
+            ]}
+          />
+        </View>
+      ) : null}
+
+      {selectedMarker ? (
+        <MarkerDetail
+          marker={MOCK_MARKERS.find((m) => m.id === selectedMarker) || null}
+          classLabel={t('editor.detClassLabel')}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function MarkerDetail({ marker, classLabel }: { marker: AIMarkerData | null; classLabel: string }) {
+  if (!marker) return null;
+  const isHigh = marker.confidence >= 0.8;
+  return (
+    <View style={[styles.detailCard, { borderColor: isHigh ? colors.aiHighConfidence : colors.aiDetection }]}>
+      <View style={styles.detailRow}>
+        <MaterialIcons name="auto-awesome" size={14} color={isHigh ? colors.aiHighConfidence : colors.aiDetection} />
+        <Text style={styles.detailTime}>{formatPrecise(marker.timeSeconds)}</Text>
+        <View
+          style={[
+            styles.confBadge,
+            { backgroundColor: isHigh ? 'rgba(248,81,73,0.15)' : 'rgba(210,153,34,0.15)' },
+          ]}
+        >
+          <Text style={[styles.confText, { color: isHigh ? colors.aiHighConfidence : colors.aiDetection }]}>
+            {(marker.confidence * 100).toFixed(0)}%
+          </Text>
+        </View>
+      </View>
+      <Text style={styles.detailLabel}>
+        {classLabel} <Text style={styles.detailValue}>{marker.label}</Text>
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.lg,
+    padding: spacing.sm + 2,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm },
+  title: { color: colors.textSecondary, fontSize: 11, fontWeight: '700', letterSpacing: 1.2, flex: 1 },
+  zoomControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: 8,
+    padding: 2,
+  },
+  zoomBtn: { width: 28, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 6 },
+  zoomBtnDisabled: { opacity: 0.4 },
+  zoomLabel: { paddingHorizontal: 8, height: 24, alignItems: 'center', justifyContent: 'center', minWidth: 36 },
+  zoomLabelText: { color: colors.accentPrimary, fontSize: 10, fontWeight: '700', fontFamily: 'monospace' },
+  duration: { color: colors.textPrimary, fontSize: 11, fontFamily: 'monospace', fontWeight: '600' },
+  panelLabel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 2,
+    marginBottom: 4,
+  },
+  panelLabelText: {
+    color: colors.textSecondary,
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 1.1,
+  },
+  panelLabelHint: {
+    color: colors.textMuted,
+    fontSize: 9,
+    fontStyle: 'italic',
+  },
+  overviewContainer: {
+    height: OVERVIEW_HEIGHT,
+    backgroundColor: colors.background,
+    borderRadius: borderRadius.sm,
+    overflow: 'hidden',
+    justifyContent: 'center',
+    marginBottom: spacing.sm,
+    position: 'relative',
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  overviewCenter: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: '50%',
+    height: 1,
+    backgroundColor: 'rgba(88,166,255,0.15)',
+  },
+  overviewWave: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: '100%',
+    paddingHorizontal: 1,
+    gap: 1,
+  },
+  overviewBar: { flex: 1, borderRadius: 1, minWidth: 1 },
+  viewportBox: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    borderWidth: 2,
+    borderColor: colors.signalActive,
+    backgroundColor: 'rgba(63,185,80,0.12)',
+    borderRadius: 3,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  viewportEdge: {
+    width: 4,
+    height: '100%',
+    backgroundColor: colors.signalActive,
+  },
+  viewportEdgeRight: {
+    width: 4,
+    height: '100%',
+    backgroundColor: colors.signalActive,
+  },
+  viewportCenter: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    opacity: 0.7,
+  },
+  selectionBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(88,166,255,0.08)',
+    borderRadius: borderRadius.sm,
+    borderWidth: 1,
+    borderColor: 'rgba(88,166,255,0.2)',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    marginBottom: spacing.sm,
+  },
+  selectionBadgeLoop: { backgroundColor: 'rgba(63,185,80,0.1)', borderColor: 'rgba(63,185,80,0.3)' },
+  selectionLabel: { color: colors.textSecondary, fontSize: 11, fontWeight: '600' },
+  selectionTime: { color: colors.accentPrimary, fontSize: 11, fontWeight: '700', fontFamily: 'monospace' },
+  durBadge: {
+    marginLeft: 'auto',
+    backgroundColor: colors.accentPrimary,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  durBadgeText: { color: colors.background, fontSize: 11, fontWeight: '700', fontFamily: 'monospace' },
+  hint: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4, marginBottom: spacing.xs },
+  hintText: { color: colors.textMuted, fontSize: 11 },
+  timeLabels: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4, paddingHorizontal: 2 },
+  timeLabel: { color: colors.textMuted, fontSize: 9, fontFamily: 'monospace' },
+  waveformContainer: {
+    height: DETAIL_HEIGHT,
+    backgroundColor: colors.background,
+    borderRadius: borderRadius.sm,
+    overflow: 'hidden',
+    justifyContent: 'center',
+    position: 'relative',
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  waveformCenter: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: '50%',
+    height: 1,
+    backgroundColor: colors.surfaceBorder,
+  },
+  waveform: { flexDirection: 'row', alignItems: 'center', height: '100%', paddingHorizontal: 2, gap: 1 },
+  waveBar: { flex: 1, borderRadius: 1, minWidth: 1 },
+  regionBox: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    borderTopWidth: 2,
+    borderBottomWidth: 2,
+  },
+  regionOverlay: {
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderStyle: 'dashed',
+  },
+  markerBadge: {
+    position: 'absolute',
+    top: 4,
+    left: 4,
+    backgroundColor: colors.aiDetection,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: 4,
+    zIndex: 6,
+  },
+  markerBadgeText: { color: colors.background, fontSize: 8, fontWeight: '800', fontFamily: 'monospace' },
+  loopBadge: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    backgroundColor: colors.signalActive,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    borderRadius: 4,
+    zIndex: 6,
+  },
+  loopBadgeText: { color: colors.background, fontSize: 8, fontWeight: '800', letterSpacing: 0.5 },
+  playhead: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 2,
+    marginLeft: -1,
+    alignItems: 'center',
+    zIndex: 9,
+  },
+  playheadLine: {
+    width: 2,
+    flex: 1,
+    backgroundColor: '#EE3D3D',
+    shadowColor: '#EE3D3D',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.9,
+    shadowRadius: 4,
+  },
+  playheadHead: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#EE3D3D',
+    borderWidth: 2,
+    borderColor: colors.background,
+    marginBottom: -2,
+    shadowColor: '#EE3D3D',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 6,
+    elevation: 6,
+  },
+  playheadTriangle: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 7,
+    borderRightWidth: 7,
+    borderBottomWidth: 10,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderBottomColor: '#EE3D3D',
+    marginTop: -2,
+    marginLeft: -6,
+  },
+  playheadFoot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#EE3D3D',
+    marginTop: -2,
+    opacity: 0.8,
+  },
+  handleC: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 28,
+    marginLeft: -14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
+  },
+  handleLine: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: colors.accentPrimary },
+  handleLineActive: {
+    width: 3,
+    backgroundColor: '#7CC4FF',
+    shadowColor: colors.accentPrimary,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 6,
+  },
+  handleGrip: {
+    width: 16,
+    height: 36,
+    backgroundColor: colors.accentPrimary,
+    borderRadius: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 3,
+    elevation: 4,
+  },
+  handleGripActive: { backgroundColor: '#7CC4FF', transform: [{ scaleY: 1.1 }] },
+  gripBar: { width: 7, height: 2, borderRadius: 1, backgroundColor: 'rgba(13,17,23,0.6)' },
+  markerHit: { position: 'absolute', top: 0, alignItems: 'center', width: 20, marginLeft: -10, zIndex: 5 },
+  markerTri: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 6,
+    borderRightWidth: 6,
+    borderBottomWidth: 10,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+  },
+  markerLine: { width: 1, height: 82, backgroundColor: 'rgba(255,255,255,0.3)' },
+  freqZoomChips: {
+    flexDirection: 'row',
+    gap: 3,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: 8,
+    padding: 2,
+  },
+  freqZoomChip: {
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  freqZoomChipActive: { backgroundColor: colors.accentPrimary },
+  freqZoomChipText: { color: colors.textSecondary, fontSize: 9, fontWeight: '700' },
+  freqZoomChipTextActive: { color: colors.background },
+  freqRow: {
+    flexDirection: 'row',
+    height: FREQ_HEIGHT,
+    marginTop: 2,
+    marginBottom: 4,
+    gap: 4,
+  },
+  freqLabels: {
+    width: 40,
+    justifyContent: 'space-around',
+    alignItems: 'flex-end',
+    paddingVertical: 2,
+  },
+  freqLabel: {
+    color: colors.textMuted,
+    fontSize: 8,
+    fontFamily: 'monospace',
+    fontWeight: '600',
+  },
+  freqContainer: {
+    flex: 1,
+    height: FREQ_HEIGHT,
+    backgroundColor: colors.background,
+    borderRadius: borderRadius.sm,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  freqGrid: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 0.5,
+  },
+  freqColumn: {
+    flex: 1,
+    flexDirection: 'column-reverse',
+    height: '100%',
+  },
+  scrollBar: { height: 16, marginTop: 6, justifyContent: 'center', position: 'relative' },
+  scrollBarTrack: { height: 4, backgroundColor: colors.surfaceElevated, borderRadius: 2 },
+  scrollBarThumb: {
+    position: 'absolute',
+    height: 8,
+    backgroundColor: colors.accentPrimary,
+    borderRadius: 4,
+    top: 4,
+    minWidth: 20,
+  },
+  detailCard: {
+    marginTop: spacing.sm,
+    padding: spacing.sm + 2,
+    backgroundColor: 'rgba(22,27,34,0.8)',
+    borderRadius: borderRadius.sm,
+    borderWidth: 1,
+    gap: 6,
+  },
+  detailRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  detailTime: { color: colors.textPrimary, fontSize: 13, fontFamily: 'monospace', fontWeight: '600', flex: 1 },
+  confBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4 },
+  confText: { fontSize: 11, fontWeight: '700', fontFamily: 'monospace' },
+  detailLabel: { color: colors.textSecondary, fontSize: 11 },
+  detailValue: { color: colors.textPrimary, fontWeight: '600' },
+});

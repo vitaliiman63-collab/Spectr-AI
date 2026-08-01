@@ -1,0 +1,384 @@
+import React, { useState } from 'react';
+import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { MaterialIcons } from '@expo/vector-icons';
+import { colors, spacing, borderRadius } from '@/constants/theme';
+import { useLanguage } from '@/hooks/useLanguage';
+import { PresetManager } from './PresetManager';
+import { SelectionPreset } from '@/hooks/useTimeline';
+
+type EffectId = string;
+type EffectCategory = 'clean' | 'creative' | 'utility';
+
+interface EffectParam {
+  id: string;
+  labelKey: string;
+  value: number;
+  min: number;
+  max: number;
+  unit: string;
+  steps: number[];
+}
+
+interface EffectConfig {
+  id: EffectId;
+  icon: keyof typeof MaterialIcons.glyphMap;
+  category: EffectCategory;
+  isQuickAction?: boolean;
+  params: EffectParam[];
+}
+
+const EFFECTS: EffectConfig[] = [
+  { id: 'reverb', icon: 'surround-sound', category: 'creative', params: [
+    { id: 'room', labelKey: 'effects.paramRoom', value: 0.4, min: 0, max: 1, unit: '', steps: [0.1, 0.25, 0.4, 0.6, 0.8, 1.0] },
+    { id: 'decay', labelKey: 'effects.paramDecay', value: 2.5, min: 0.1, max: 10, unit: 's', steps: [0.5, 1.5, 2.5, 4.0, 6.0, 10.0] },
+    { id: 'wet', labelKey: 'effects.paramWet', value: 0.3, min: 0, max: 1, unit: '', steps: [0.0, 0.15, 0.3, 0.5, 0.7, 1.0] },
+    { id: 'damping', labelKey: 'effects.paramDamping', value: 0.5, min: 0, max: 1, unit: '', steps: [0.1, 0.3, 0.5, 0.7, 0.9, 1.0] },
+  ]},
+  { id: 'eq', icon: 'equalizer', category: 'utility', params: [
+    { id: 'low', labelKey: 'effects.paramLow', value: 0, min: -12, max: 12, unit: 'dB', steps: [-12, -6, 0, 6, 12, 12] },
+    { id: 'mid', labelKey: 'effects.paramMid', value: 0, min: -12, max: 12, unit: 'dB', steps: [-12, -6, 0, 6, 12, 12] },
+    { id: 'high', labelKey: 'effects.paramHigh', value: 0, min: -12, max: 12, unit: 'dB', steps: [-12, -6, 0, 6, 12, 12] },
+    { id: 'presence', labelKey: 'effects.paramPresence', value: 0, min: -12, max: 12, unit: 'dB', steps: [-12, -6, 0, 6, 12, 12] },
+  ]},
+  { id: 'compressor', icon: 'compress', category: 'utility', params: [
+    { id: 'threshold', labelKey: 'effects.paramThreshold', value: -20, min: -60, max: 0, unit: 'dB', steps: [-60, -40, -20, -10, -5, 0] },
+    { id: 'ratio', labelKey: 'effects.paramRatio', value: 4, min: 1, max: 20, unit: ':1', steps: [1, 2, 4, 8, 12, 20] },
+    { id: 'attack', labelKey: 'effects.paramAttack', value: 10, min: 0.1, max: 100, unit: 'ms', steps: [0.1, 5, 10, 25, 50, 100] },
+    { id: 'release', labelKey: 'effects.paramRelease', value: 100, min: 10, max: 1000, unit: 'ms', steps: [10, 50, 100, 250, 500, 1000] },
+  ]},
+  { id: 'gate', icon: 'door-front', category: 'clean', params: [
+    { id: 'threshold', labelKey: 'effects.paramThreshold', value: -40, min: -80, max: 0, unit: 'dB', steps: [-80, -60, -40, -20, -10, 0] },
+    { id: 'attack', labelKey: 'effects.paramAttack', value: 1, min: 0.1, max: 50, unit: 'ms', steps: [0.1, 1, 5, 10, 25, 50] },
+    { id: 'hold', labelKey: 'effects.paramHold', value: 50, min: 1, max: 500, unit: 'ms', steps: [1, 10, 50, 100, 250, 500] },
+    { id: 'release', labelKey: 'effects.paramRelease', value: 100, min: 5, max: 1000, unit: 'ms', steps: [5, 25, 100, 250, 500, 1000] },
+  ]},
+  { id: 'pitch', icon: 'trending-up', category: 'creative', params: [
+    { id: 'semitones', labelKey: 'effects.paramSemitones', value: 0, min: -12, max: 12, unit: 'st', steps: [-12, -7, -3, 0, 3, 7] },
+    { id: 'fine', labelKey: 'effects.paramFine', value: 0, min: -100, max: 100, unit: 'cent', steps: [-100, -50, 0, 50, 100, 100] },
+  ]},
+  { id: 'normalize', icon: 'signal-cellular-alt', category: 'utility', params: [
+    { id: 'target', labelKey: 'effects.paramTarget', value: -1, min: -12, max: 0, unit: 'dB', steps: [-12, -6, -3, -1, -0.5, 0] },
+  ]},
+  // Quick actions with controls
+  { id: 'cut', icon: 'content-cut', category: 'utility', isQuickAction: true, params: [
+    { id: 'fade', labelKey: 'effects.paramCrossfade', value: 5, min: 0, max: 100, unit: 'ms', steps: [0, 10, 25, 50, 75, 100] },
+  ]},
+  { id: 'amplify', icon: 'volume-up', category: 'utility', isQuickAction: true, params: [
+    { id: 'gain', labelKey: 'effects.paramGain', value: 0, min: -24, max: 24, unit: 'dB', steps: [-24, -12, -6, 0, 6, 12, 24] },
+  ]},
+  { id: 'reverse', icon: 'flip', category: 'creative', isQuickAction: true, params: [
+    { id: 'crossfade', labelKey: 'effects.paramCrossfade', value: 5, min: 0, max: 200, unit: 'ms', steps: [0, 25, 50, 100, 150, 200] },
+  ]},
+  { id: 'speed', icon: 'speed', category: 'creative', isQuickAction: true, params: [
+    { id: 'rate', labelKey: 'effects.paramRate', value: 1, min: 0.25, max: 4, unit: 'x', steps: [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 4.0] },
+  ]},
+  { id: 'fade', icon: 'graphic-eq', category: 'clean', isQuickAction: true, params: [
+    { id: 'duration', labelKey: 'effects.paramFadeMs', value: 500, min: 0, max: 5000, unit: 'ms', steps: [0, 100, 500, 1000, 2000, 5000] },
+    { id: 'type', labelKey: 'effects.paramFadeType', value: 2, min: 0, max: 2, unit: '', steps: [0, 1, 2] },
+  ]},
+  { id: 'trim', icon: 'crop', category: 'clean', isQuickAction: true, params: [
+    { id: 'threshold', labelKey: 'effects.paramSilenceThreshold', value: -40, min: -60, max: -10, unit: 'dB', steps: [-60, -50, -40, -30, -20, -10] },
+  ]},
+];
+
+interface Props {
+  onApplyEffect: (effectId: string, params: Record<string, number>) => void;
+  presets: SelectionPreset[];
+  hasRegions: boolean;
+  onSavePreset: (name: string) => void;
+  onLoadPreset: (id: string) => void;
+  onDeletePreset: (id: string) => void;
+  onExportJson: () => void;
+  onImportJson: () => void;
+  onQRSync: () => void;
+  onWarnNoRegions: () => void;
+}
+
+export function EffectsRack({
+  onApplyEffect,
+  presets,
+  hasRegions,
+  onSavePreset,
+  onLoadPreset,
+  onDeletePreset,
+  onExportJson,
+  onImportJson,
+  onQRSync,
+  onWarnNoRegions,
+}: Props) {
+  const { t } = useLanguage();
+  const [activeEffect, setActiveEffect] = useState<EffectId | null>(null);
+  const [paramValues, setParamValues] = useState<Record<string, Record<string, number>>>({});
+  const [category, setCategory] = useState<'all' | EffectCategory | 'quick'>('all');
+
+  const filteredEffects = category === 'all'
+    ? EFFECTS
+    : category === 'quick'
+    ? EFFECTS.filter((e) => e.isQuickAction)
+    : EFFECTS.filter((e) => e.category === category && !e.isQuickAction);
+
+  const getParamValue = (effectId: string, paramId: string, defaultVal: number) => {
+    return paramValues[effectId]?.[paramId] ?? defaultVal;
+  };
+
+  const setParamValue = (effectId: string, paramId: string, value: number) => {
+    setParamValues((prev) => ({
+      ...prev,
+      [effectId]: { ...(prev[effectId] || {}), [paramId]: value },
+    }));
+  };
+
+  const handleApply = () => {
+    if (!activeEffect) return;
+    const effect = EFFECTS.find((e) => e.id === activeEffect);
+    if (!effect) return;
+
+    const params: Record<string, number> = {};
+    effect.params.forEach((p) => {
+      params[p.id] = getParamValue(activeEffect, p.id, p.value);
+    });
+
+    onApplyEffect(activeEffect, params);
+  };
+
+  const activeConfig = EFFECTS.find((e) => e.id === activeEffect);
+
+  const getEffectLabel = (id: EffectId) => t(`effects.${id}`);
+  const getCategoryLabel = (cat: 'all' | EffectCategory | 'quick') => {
+    switch (cat) {
+      case 'all': return t('effects.catAll');
+      case 'clean': return t('effects.catClean');
+      case 'creative': return t('effects.catCreative');
+      case 'utility': return t('effects.catUtility');
+      case 'quick': return t('editor.quickActionsRackTitle');
+    }
+  };
+
+  const formatParamValue = (val: number, unit: string, paramId: string) => {
+    if (paramId === 'type') {
+      const types = [t('effects.fadeIn'), t('effects.fadeOut'), t('effects.fadeBoth')];
+      return types[Math.round(val)] || types[0];
+    }
+    const formatted = val % 1 !== 0 ? val.toFixed(2) : val.toString();
+    return unit ? `${formatted} ${unit}` : formatted;
+  };
+
+  return (
+    <View style={styles.wrapper}>
+      <View style={styles.container}>
+        <View style={styles.header}>
+          <MaterialIcons name="tune" size={14} color={colors.accentPrimary} />
+          <Text style={styles.title}>{t('effects.title')}</Text>
+        </View>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.categories}
+        >
+          {(['all', 'quick', 'clean', 'creative', 'utility'] as const).map((cat) => {
+            const isActive = category === cat;
+            return (
+              <Pressable
+                key={cat}
+                style={[styles.catChip, isActive && styles.catChipActive]}
+                onPress={() => setCategory(cat)}
+              >
+                {cat === 'quick' ? (
+                  <MaterialIcons name="flash-on" size={11} color={isActive ? colors.background : colors.aiDetection} />
+                ) : null}
+                <Text style={[styles.catText, isActive && styles.catTextActive]}>
+                  {getCategoryLabel(cat)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.effectsScroll}
+        >
+          {filteredEffects.map((effect) => {
+            const isActive = activeEffect === effect.id;
+            const isQA = effect.isQuickAction;
+            return (
+              <Pressable
+                key={effect.id}
+                style={[
+                  styles.effectChip,
+                  isActive && styles.effectChipActive,
+                  isQA && styles.effectChipQuick,
+                  isActive && isQA && styles.effectChipQuickActive,
+                ]}
+                onPress={() => setActiveEffect(isActive ? null : effect.id)}
+              >
+                {isQA ? (
+                  <View style={styles.qaMarker}>
+                    <MaterialIcons name="flash-on" size={7} color={colors.background} />
+                  </View>
+                ) : null}
+                <MaterialIcons
+                  name={effect.icon}
+                  size={18}
+                  color={isActive ? colors.accentPrimary : colors.textSecondary}
+                />
+                <Text style={[styles.effectChipLabel, isActive && styles.effectChipLabelActive]}>
+                  {getEffectLabel(effect.id)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        {activeConfig ? (
+          <View style={styles.paramsSection}>
+            <View style={styles.paramsHeader}>
+              <MaterialIcons
+                name={activeConfig.icon}
+                size={14}
+                color={activeConfig.isQuickAction ? colors.aiDetection : colors.accentPrimary}
+              />
+              <Text style={styles.paramsTitle}>
+                {t('effects.parameters', { name: getEffectLabel(activeConfig.id) })}
+              </Text>
+            </View>
+            {activeConfig.params.map((param) => {
+              const currentValue = getParamValue(activeConfig.id, param.id, param.value);
+              const currentIndex = param.steps.reduce((closest, step, idx) =>
+                Math.abs(step - currentValue) < Math.abs(param.steps[closest] - currentValue) ? idx : closest, 0
+              );
+
+              return (
+                <View key={param.id} style={styles.paramRow}>
+                  <Text style={styles.paramLabel}>{t(param.labelKey)}</Text>
+                  <View style={styles.paramSteps}>
+                    {param.steps.map((step, idx) => (
+                      <Pressable
+                        key={idx}
+                        style={[
+                          styles.paramStep,
+                          idx <= currentIndex && styles.paramStepActive,
+                        ]}
+                        onPress={() => setParamValue(activeConfig.id, param.id, step)}
+                        hitSlop={4}
+                      />
+                    ))}
+                  </View>
+                  <Text style={styles.paramValue}>
+                    {formatParamValue(currentValue, param.unit, param.id)}
+                  </Text>
+                </View>
+              );
+            })}
+
+            <View style={styles.actionRow}>
+              <Pressable style={styles.previewBtn}>
+                <MaterialIcons name="play-arrow" size={16} color={colors.accentPrimary} />
+                <Text style={styles.previewBtnText}>{t('common.preview')}</Text>
+              </Pressable>
+              <Pressable style={styles.applyBtn} onPress={handleApply}>
+                <MaterialIcons name="check" size={16} color={colors.background} />
+                <Text style={styles.applyBtnText}>{t('common.apply')}</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+      </View>
+
+      <PresetManager
+        presets={presets}
+        hasRegions={hasRegions}
+        onSave={onSavePreset}
+        onLoad={onLoadPreset}
+        onDelete={onDeletePreset}
+        onExportJson={onExportJson}
+        onImportJson={onImportJson}
+        onQRSync={onQRSync}
+        onWarnNoRegions={onWarnNoRegions}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrapper: { gap: spacing.sm + 2 },
+  container: {
+    backgroundColor: colors.surface, borderRadius: borderRadius.lg,
+    padding: spacing.md, borderWidth: 1, borderColor: colors.surfaceBorder,
+    gap: spacing.sm + 4,
+  },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  title: { color: colors.textSecondary, fontSize: 11, fontWeight: '700', letterSpacing: 1.2 },
+  categories: { gap: spacing.xs + 2, paddingRight: spacing.sm },
+  catChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12,
+    backgroundColor: colors.surfaceElevated,
+  },
+  catChipActive: { backgroundColor: colors.accentPrimary },
+  catText: { color: colors.textSecondary, fontSize: 11, fontWeight: '600' },
+  catTextActive: { color: colors.background },
+  effectsScroll: { gap: spacing.sm, paddingVertical: spacing.xs },
+  effectChip: {
+    alignItems: 'center', justifyContent: 'center', gap: 4,
+    paddingVertical: spacing.sm + 2, paddingHorizontal: spacing.md,
+    borderRadius: borderRadius.sm, backgroundColor: colors.surfaceElevated,
+    borderWidth: 1, borderColor: 'transparent', minWidth: 90,
+    position: 'relative',
+  },
+  effectChipActive: {
+    borderColor: colors.accentPrimary,
+    backgroundColor: 'rgba(88, 166, 255, 0.08)',
+  },
+  effectChipQuick: {
+    borderColor: 'rgba(210,153,34,0.35)',
+  },
+  effectChipQuickActive: {
+    borderColor: colors.aiDetection,
+    backgroundColor: 'rgba(210,153,34,0.08)',
+  },
+  qaMarker: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: colors.aiDetection,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  effectChipLabel: { color: colors.textSecondary, fontSize: 10, fontWeight: '600' },
+  effectChipLabelActive: { color: colors.accentPrimary },
+  paramsSection: {
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: borderRadius.sm,
+    padding: spacing.sm + 4, gap: spacing.sm + 2,
+  },
+  paramsHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  paramsTitle: { color: colors.textPrimary, fontSize: 12, fontWeight: '600' },
+  paramRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  paramLabel: { color: colors.textSecondary, fontSize: 11, fontWeight: '500', width: 90 },
+  paramSteps: { flex: 1, flexDirection: 'row', gap: 3, height: 16, alignItems: 'center' },
+  paramStep: { flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.background },
+  paramStepActive: { backgroundColor: colors.accentPrimary },
+  paramValue: {
+    color: colors.textPrimary, fontSize: 11, fontFamily: 'monospace',
+    fontWeight: '600', width: 60, textAlign: 'right',
+  },
+  actionRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
+  previewBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: 4, paddingVertical: 10, borderRadius: borderRadius.sm,
+    borderWidth: 1, borderColor: colors.surfaceBorder,
+  },
+  previewBtnText: { color: colors.accentPrimary, fontSize: 12, fontWeight: '600' },
+  applyBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: 4, paddingVertical: 10, borderRadius: borderRadius.sm,
+    backgroundColor: colors.accentPrimary,
+  },
+  applyBtnText: { color: colors.background, fontSize: 12, fontWeight: '700' },
+});
