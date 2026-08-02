@@ -1,10 +1,18 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, Pressable, StyleSheet, ScrollView, Platform } from 'react-native';
+import * as FileSystem from 'expo-file-system';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { colors, spacing, borderRadius } from '@/constants/theme';
+
+// Lazy load expo-camera to avoid web crash
+let CameraModule: any = null;
+try {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  CameraModule = require('expo-camera');
+} catch {}
 import { useLanguage } from '@/hooks/useLanguage';
 import { useAlert } from '@/template';
 import { usePhotoAI, generateMockFrames, FrameData, ArtifactType } from '@/hooks/usePhotoAI';
@@ -31,14 +39,59 @@ export default function PhotoCaptureScreen() {
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [processing, setProcessing] = useState(false);
+  const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
+  const [cameraReady, setCameraReady] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const frameCaptureRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const startTimeRef = useRef(0);
+  const cameraRef = useRef<any>(null);
+  const capturedUrisRef = useRef<string[]>([]);
+
+  const CameraView = CameraModule?.CameraView;
+  const useCameraPermissions = CameraModule?.useCameraPermissions;
+  const [permission, requestPermission] = useCameraPermissions ? useCameraPermissions() : [null, () => Promise.resolve({ granted: false })];
+  const cameraSupported = !!CameraView && Platform.OS !== 'web';
+
+  useEffect(() => {
+    if (permission?.granted) setHasCameraPermission(true);
+    else if (permission && !permission.granted && permission.canAskAgain) {
+      requestPermission().then((res: any) => {
+        setHasCameraPermission(!!res?.granted);
+      });
+    } else if (permission) {
+      setHasCameraPermission(!!permission.granted);
+    }
+  }, [permission]);
 
   useEffect(() => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
+      if (frameCaptureRef.current) clearInterval(frameCaptureRef.current);
     };
   }, []);
+
+  const captureFrameFromCamera = useCallback(async (): Promise<string | null> => {
+    if (!cameraRef.current || !cameraSupported) return null;
+    try {
+      const photo = await cameraRef.current.takePictureAsync({ quality: 0.6, skipProcessing: true });
+      if (!photo?.uri) return null;
+      // Save to persistent location
+      const filename = `frame_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.jpg`;
+      const dest = `${FileSystem.documentDirectory}spectrai_frames/${filename}`;
+      const dir = `${FileSystem.documentDirectory}spectrai_frames`;
+      try {
+        await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
+      } catch {}
+      try {
+        await FileSystem.copyAsync({ from: photo.uri, to: dest });
+        return dest;
+      } catch {
+        return photo.uri;
+      }
+    } catch {
+      return null;
+    }
+  }, [cameraSupported]);
 
   const artifactCount = useMemo(() => frames.filter((f) => f.artifact !== 'none').length, [frames]);
   const emptyCount = useMemo(() => frames.filter((f) => f.artifact === 'none').length, [frames]);
@@ -48,13 +101,25 @@ export default function PhotoCaptureScreen() {
       clearInterval(timerRef.current);
       timerRef.current = null;
     }
+    if (frameCaptureRef.current) {
+      clearInterval(frameCaptureRef.current);
+      frameCaptureRef.current = null;
+    }
     setIsRecording(false);
     setProcessing(true);
     const durationSec = Math.max(3, Math.floor((Date.now() - startTimeRef.current) / 1000));
     const frameCount = Math.min(24, Math.max(6, Math.floor(durationSec / 2.5)));
 
     setTimeout(() => {
-      const newFrames = generateMockFrames(frameCount);
+      // Use real captured frames if available, otherwise mock
+      const realUris = capturedUrisRef.current;
+      const newFrames = realUris.length > 0
+        ? realUris.slice(0, frameCount).map((uri, idx) => {
+            const mock = generateMockFrames(1)[0];
+            return { ...mock, id: `real_${idx}_${Date.now()}`, uri, index: idx + 1 };
+          })
+        : generateMockFrames(frameCount);
+      capturedUrisRef.current = [];
       setFrames(newFrames);
       recordFrameProcessing(newFrames);
       setProcessing(false);
@@ -84,6 +149,7 @@ export default function PhotoCaptureScreen() {
   const startRecording = () => {
     setIsRecording(true);
     setElapsedSec(0);
+    capturedUrisRef.current = [];
     startTimeRef.current = Date.now();
     timerRef.current = setInterval(() => {
       const el = Math.floor((Date.now() - startTimeRef.current) / 1000);
@@ -92,6 +158,13 @@ export default function PhotoCaptureScreen() {
         stopRecording(true);
       }
     }, 250);
+    // Capture a frame every 2.5s during recording
+    if (cameraSupported && cameraReady) {
+      frameCaptureRef.current = setInterval(async () => {
+        const uri = await captureFrameFromCamera();
+        if (uri) capturedUrisRef.current.push(uri);
+      }, 2500);
+    }
   };
 
   const toggleSelect = (id: string) => {
@@ -150,16 +223,31 @@ export default function PhotoCaptureScreen() {
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.cameraPreview}>
+          {cameraSupported && hasCameraPermission && CameraView ? (
+            <CameraView
+              ref={cameraRef}
+              style={StyleSheet.absoluteFill}
+              facing="back"
+              onCameraReady={() => setCameraReady(true)}
+            />
+          ) : null}
           {isRecording ? (
             <>
               <View style={styles.recIndicator}>
                 <View style={styles.recDot} />
                 <Text style={styles.recText}>{t('photo.recTime', { sec: elapsedSec })}</Text>
               </View>
-              <View style={styles.livePreviewBg}>
-                <MaterialIcons name="videocam" size={48} color="#A371F7" />
-                <Text style={styles.livePreviewLabel}>{t('photo.livePreviewLabel')}</Text>
-              </View>
+              {!cameraSupported || !hasCameraPermission ? (
+                <View style={styles.livePreviewBg}>
+                  <MaterialIcons name="videocam" size={48} color="#A371F7" />
+                  <Text style={styles.livePreviewLabel}>{t('photo.livePreviewLabel')}</Text>
+                </View>
+              ) : (
+                <View style={styles.recOverlayFrames}>
+                  <MaterialIcons name="camera" size={18} color="#FFF" />
+                  <Text style={styles.recOverlayText}>{capturedUrisRef.current.length} кадров</Text>
+                </View>
+              )}
               <View style={styles.progressBar}>
                 <View style={[styles.progressFill, { width: `${(elapsedSec / MAX_DURATION_SEC) * 100}%` }]} />
               </View>
@@ -169,10 +257,17 @@ export default function PhotoCaptureScreen() {
               <MaterialIcons name="hourglass-empty" size={32} color="#A371F7" />
               <Text style={styles.processingText}>{t('photo.processing')}</Text>
             </View>
-          ) : (
+          ) : cameraSupported && hasCameraPermission ? null : (
             <View style={styles.readyBox}>
-              <MaterialIcons name="camera-alt" size={48} color={colors.textMuted} />
-              <Text style={styles.readyText}>{t('photo.livePreviewLabel')}</Text>
+              <MaterialIcons name={hasCameraPermission === false ? 'no-photography' : 'camera-alt'} size={48} color={colors.textMuted} />
+              <Text style={styles.readyText}>
+                {hasCameraPermission === false ? t('photo.permissionCamera') : t('photo.livePreviewLabel')}
+              </Text>
+              {hasCameraPermission === false && permission?.canAskAgain ? (
+                <Pressable style={styles.grantBtn} onPress={requestPermission}>
+                  <Text style={styles.grantBtnText}>{t('photo.permissionCameraGrant')}</Text>
+                </Pressable>
+              ) : null}
             </View>
           )}
         </View>
@@ -330,6 +425,18 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.15)',
   },
   progressFill: { height: '100%', backgroundColor: colors.aiHighConfidence },
+  recOverlayFrames: {
+    position: 'absolute', bottom: 10, right: 10, zIndex: 10,
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: 8, paddingVertical: 4,
+    borderRadius: 4, backgroundColor: 'rgba(0,0,0,0.65)',
+  },
+  recOverlayText: { color: '#FFF', fontSize: 10, fontFamily: 'monospace', fontWeight: '700' },
+  grantBtn: {
+    marginTop: 8, paddingHorizontal: 14, paddingVertical: 8,
+    borderRadius: 6, backgroundColor: '#A371F7',
+  },
+  grantBtnText: { color: '#FFF', fontSize: 12, fontWeight: '800' },
   processingBox: {
     flex: 1,
     alignItems: 'center',

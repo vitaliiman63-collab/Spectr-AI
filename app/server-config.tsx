@@ -1,0 +1,345 @@
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Switch } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { MaterialIcons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { colors, spacing, borderRadius } from '@/constants/theme';
+import { useLanguage } from '@/hooks/useLanguage';
+import { useAlert } from '@/template';
+
+const STORAGE_KEY = '@spectrai_server_config';
+
+interface ServerConfig {
+  mode: 'local' | 'remote';
+  ip: string;
+  port: string;
+  mask: string;
+  gateway: string;
+  dns1: string;
+  dns2: string;
+}
+
+const DEFAULT: ServerConfig = {
+  mode: 'local',
+  ip: '192.168.1.100',
+  port: '5000',
+  mask: '255.255.255.0',
+  gateway: '192.168.1.1',
+  dns1: '8.8.8.8',
+  dns2: '1.1.1.1',
+};
+
+export default function ServerConfigScreen() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { t } = useLanguage();
+  const { showAlert } = useAlert();
+  const [cfg, setCfg] = useState<ServerConfig>(DEFAULT);
+  const [testing, setTesting] = useState(false);
+  const [status, setStatus] = useState<'unknown' | 'connected' | 'disconnected'>('unknown');
+  const [pingMs, setPingMs] = useState<number | null>(null);
+
+  useEffect(() => {
+    AsyncStorage.getItem(STORAGE_KEY)
+      .then((data) => {
+        if (data) {
+          try { setCfg({ ...DEFAULT, ...JSON.parse(data) }); } catch {}
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const updateField = <K extends keyof ServerConfig>(key: K, value: ServerConfig[K]) => {
+    setCfg((prev) => ({ ...prev, [key]: value }));
+    setStatus('unknown');
+  };
+
+  const handleTest = async () => {
+    setTesting(true);
+    setStatus('unknown');
+    const start = Date.now();
+    try {
+      const url = `http://${cfg.ip}:${cfg.port}/health`;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(url, { signal: controller.signal }).catch(() => null);
+      clearTimeout(timeout);
+      const ms = Date.now() - start;
+      if (res && res.ok) {
+        setStatus('connected');
+        setPingMs(ms);
+        showAlert(t('server.connectedTitle'), t('server.connectedMsg', { ms }));
+      } else {
+        setStatus('disconnected');
+        setPingMs(null);
+        showAlert(t('server.disconnectedTitle'), t('server.disconnectedMsg'));
+      }
+    } catch {
+      setStatus('disconnected');
+      setPingMs(null);
+      showAlert(t('server.disconnectedTitle'), t('server.disconnectedMsg'));
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const handleSave = async () => {
+    try {
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+      showAlert(t('server.savedTitle'), t('server.savedMsg'));
+    } catch {}
+  };
+
+  const applyPreset = (preset: 'localhost' | 'lan' | 'tailscale') => {
+    if (preset === 'localhost') updateField('ip', '127.0.0.1');
+    else if (preset === 'lan') updateField('ip', '192.168.1.100');
+    else updateField('ip', '100.100.100.100');
+  };
+
+  const statusColor =
+    status === 'connected' ? colors.signalActive :
+    status === 'disconnected' ? colors.aiHighConfidence :
+    colors.textMuted;
+
+  const statusText =
+    status === 'connected' ? t('server.statusConnected') :
+    status === 'disconnected' ? t('server.statusDisconnected') :
+    t('server.statusUnknown');
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      <View style={styles.header}>
+        <Pressable onPress={() => router.back()} hitSlop={8} style={styles.backBtn}>
+          <MaterialIcons name="arrow-back" size={22} color={colors.textPrimary} />
+        </Pressable>
+        <View style={styles.headerCenter}>
+          <Text style={styles.headerTitle}>{t('server.title')}</Text>
+          <Text style={styles.headerSubtitle}>{t('server.subtitle')}</Text>
+        </View>
+        <View style={[styles.statusBadge, { borderColor: statusColor }]}>
+          <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
+          <Text style={[styles.statusText, { color: statusColor }]}>{statusText}</Text>
+        </View>
+      </View>
+
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>{t('server.modeLabel')}</Text>
+          <View style={styles.modeRow}>
+            <Pressable
+              style={[styles.modeCard, cfg.mode === 'local' && styles.modeCardActive]}
+              onPress={() => updateField('mode', 'local')}
+            >
+              <MaterialIcons name="computer" size={22} color={cfg.mode === 'local' ? colors.accentPrimary : colors.textSecondary} />
+              <Text style={[styles.modeCardText, cfg.mode === 'local' && styles.modeCardTextActive]}>
+                {t('server.modeLocal')}
+              </Text>
+            </Pressable>
+            <Pressable
+              style={[styles.modeCard, cfg.mode === 'remote' && styles.modeCardActive]}
+              onPress={() => updateField('mode', 'remote')}
+            >
+              <MaterialIcons name="cloud" size={22} color={cfg.mode === 'remote' ? colors.accentPrimary : colors.textSecondary} />
+              <Text style={[styles.modeCardText, cfg.mode === 'remote' && styles.modeCardTextActive]}>
+                {t('server.modeRemote')}
+              </Text>
+            </Pressable>
+          </View>
+          <Text style={styles.hint}>
+            {cfg.mode === 'local' ? t('server.hintLocal') : t('server.hintRemote')}
+          </Text>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>{t('server.quickPresets')}</Text>
+          <View style={styles.presetsRow}>
+            <Pressable style={styles.presetBtn} onPress={() => applyPreset('localhost')}>
+              <Text style={styles.presetBtnText}>{t('server.presetLocalhost')}</Text>
+            </Pressable>
+            <Pressable style={styles.presetBtn} onPress={() => applyPreset('lan')}>
+              <Text style={styles.presetBtnText}>{t('server.presetLan')}</Text>
+            </Pressable>
+            <Pressable style={styles.presetBtn} onPress={() => applyPreset('tailscale')}>
+              <Text style={styles.presetBtnText}>{t('server.presetTailscale')}</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <View style={styles.fieldPair}>
+            <View style={{ flex: 2 }}>
+              <Text style={styles.fieldLabel}>{t('server.ipLabel')}</Text>
+              <TextInput
+                style={styles.input}
+                value={cfg.ip}
+                onChangeText={(v) => updateField('ip', v)}
+                placeholder={t('server.ipPlaceholder')}
+                placeholderTextColor={colors.textMuted}
+                keyboardType="numeric"
+                autoCapitalize="none"
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.fieldLabel}>{t('server.portLabel')}</Text>
+              <TextInput
+                style={styles.input}
+                value={cfg.port}
+                onChangeText={(v) => updateField('port', v)}
+                placeholder={t('server.portPlaceholder')}
+                placeholderTextColor={colors.textMuted}
+                keyboardType="numeric"
+              />
+            </View>
+          </View>
+
+          <View style={styles.fieldSingle}>
+            <Text style={styles.fieldLabel}>{t('server.maskLabel')}</Text>
+            <TextInput
+              style={styles.input}
+              value={cfg.mask}
+              onChangeText={(v) => updateField('mask', v)}
+              placeholder={t('server.maskPlaceholder')}
+              placeholderTextColor={colors.textMuted}
+              keyboardType="numeric"
+            />
+          </View>
+
+          <View style={styles.fieldSingle}>
+            <Text style={styles.fieldLabel}>{t('server.gatewayLabel')}</Text>
+            <TextInput
+              style={styles.input}
+              value={cfg.gateway}
+              onChangeText={(v) => updateField('gateway', v)}
+              placeholder={t('server.gatewayPlaceholder')}
+              placeholderTextColor={colors.textMuted}
+              keyboardType="numeric"
+            />
+          </View>
+
+          <View style={styles.fieldPair}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.fieldLabel}>{t('server.dns1Label')}</Text>
+              <TextInput
+                style={styles.input}
+                value={cfg.dns1}
+                onChangeText={(v) => updateField('dns1', v)}
+                placeholder={t('server.dnsPlaceholder')}
+                placeholderTextColor={colors.textMuted}
+                keyboardType="numeric"
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.fieldLabel}>{t('server.dns2Label')}</Text>
+              <TextInput
+                style={styles.input}
+                value={cfg.dns2}
+                onChangeText={(v) => updateField('dns2', v)}
+                placeholder="1.1.1.1"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="numeric"
+              />
+            </View>
+          </View>
+        </View>
+
+        <Pressable style={[styles.testBtn, testing && { opacity: 0.6 }]} onPress={handleTest} disabled={testing}>
+          <MaterialIcons name={testing ? 'sync' : 'wifi-tethering'} size={18} color="#FFF" />
+          <Text style={styles.testBtnText}>{testing ? t('server.testing') : t('server.testConnection')}</Text>
+          {pingMs !== null && status === 'connected' ? (
+            <Text style={styles.pingBadge}>{pingMs} ms</Text>
+          ) : null}
+        </Pressable>
+      </ScrollView>
+
+      <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
+        <Pressable style={styles.saveBtn} onPress={handleSave}>
+          <MaterialIcons name="save" size={18} color={colors.background} />
+          <Text style={styles.saveBtnText}>{t('server.saveBtn')}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 4,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.surfaceBorder,
+  },
+  backBtn: { padding: 4 },
+  headerCenter: { flex: 1 },
+  headerTitle: { color: colors.textPrimary, fontSize: 16, fontWeight: '700' },
+  headerSubtitle: { color: colors.textSecondary, fontSize: 11 },
+  statusBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: 8, paddingVertical: 4,
+    borderRadius: 12, borderWidth: 1,
+  },
+  statusDot: { width: 8, height: 8, borderRadius: 4 },
+  statusText: { fontSize: 10, fontWeight: '700' },
+  scroll: { flex: 1 },
+  scrollContent: { padding: spacing.md, gap: spacing.md, paddingBottom: 100 },
+  section: { gap: spacing.sm },
+  sectionLabel: { color: colors.textSecondary, fontSize: 11, fontWeight: '700', letterSpacing: 1 },
+  modeRow: { flexDirection: 'row', gap: 8 },
+  modeCard: {
+    flex: 1, alignItems: 'center', gap: 6,
+    paddingVertical: 14, borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1.5, borderColor: colors.surfaceBorder,
+  },
+  modeCardActive: { borderColor: colors.accentPrimary, backgroundColor: 'rgba(88,166,255,0.08)' },
+  modeCardText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+  modeCardTextActive: { color: colors.accentPrimary },
+  hint: { color: colors.textMuted, fontSize: 11, fontStyle: 'italic' },
+  presetsRow: { flexDirection: 'row', gap: 6 },
+  presetBtn: {
+    flex: 1, paddingVertical: 8, paddingHorizontal: 6,
+    backgroundColor: colors.surfaceElevated, borderRadius: 4,
+    alignItems: 'center', borderWidth: 1, borderColor: colors.surfaceBorder,
+  },
+  presetBtnText: { color: colors.accentPrimary, fontSize: 10, fontWeight: '700' },
+  fieldPair: { flexDirection: 'row', gap: 8 },
+  fieldSingle: { gap: 4 },
+  fieldLabel: { color: colors.textSecondary, fontSize: 10, fontWeight: '600', marginBottom: 3 },
+  input: {
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.sm,
+    borderWidth: 1, borderColor: colors.surfaceBorder,
+    paddingHorizontal: 10, paddingVertical: 10,
+    color: colors.textPrimary, fontSize: 13, fontFamily: 'monospace',
+  },
+  testBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: 8, paddingVertical: 14,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.accentPrimary,
+  },
+  testBtnText: { color: '#FFF', fontSize: 14, fontWeight: '800' },
+  pingBadge: {
+    backgroundColor: 'rgba(255,255,255,0.25)',
+    color: '#FFF', fontSize: 10, fontWeight: '700',
+    paddingHorizontal: 6, paddingVertical: 2,
+    borderRadius: 4, marginLeft: 4,
+    fontFamily: 'monospace',
+  },
+  footer: {
+    padding: spacing.md,
+    borderTopWidth: 1, borderTopColor: colors.surfaceBorder,
+    backgroundColor: colors.surface,
+  },
+  saveBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: 8, paddingVertical: 14,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.signalActive,
+  },
+  saveBtnText: { color: colors.background, fontSize: 14, fontWeight: '800' },
+});

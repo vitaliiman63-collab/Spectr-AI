@@ -44,6 +44,23 @@ export default function SettingsScreen() {
     return t('settings.sensHintHigh');
   };
 
+  const handleCloudToggle = (v: boolean) => {
+    if (v) {
+      showAlert(t('settings.cloudEnableTitle'), t('settings.cloudEnableMsg'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('common.enable'),
+          onPress: () => {
+            updateSetting('cloudAnalysis', true);
+            router.push('/server-config');
+          },
+        },
+      ]);
+    } else {
+      updateSetting('cloudAnalysis', false);
+    }
+  };
+
   if (!loaded) {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -145,24 +162,30 @@ export default function SettingsScreen() {
               </View>
               <Switch
                 value={settings.cloudAnalysis}
-                onValueChange={(v) => {
-                  if (v) {
-                    showAlert(
-                      t('settings.cloudEnableTitle'),
-                      t('settings.cloudEnableMsg'),
-                      [
-                        { text: t('common.cancel'), style: 'cancel' },
-                        { text: t('common.enable'), onPress: () => updateSetting('cloudAnalysis', true) },
-                      ]
-                    );
-                  } else {
-                    updateSetting('cloudAnalysis', false);
-                  }
-                }}
+                onValueChange={handleCloudToggle}
                 trackColor={{ false: colors.surfaceElevated, true: `${colors.accentPrimary}60` }}
                 thumbColor={settings.cloudAnalysis ? colors.accentPrimary : colors.textMuted}
               />
             </View>
+
+            {settings.cloudAnalysis ? (
+              <>
+                <View style={styles.divider} />
+                <Pressable
+                  style={({ pressed }) => [styles.linkRow, pressed && styles.rowPressed]}
+                  onPress={() => router.push('/server-config')}
+                >
+                  <View style={styles.toggleInfo}>
+                    <MaterialIcons name="dns" size={18} color={colors.accentPrimary} />
+                    <View style={styles.toggleTexts}>
+                      <Text style={styles.toggleLabel}>Настройки сервера</Text>
+                      <Text style={styles.toggleDescription}>IP, порт, проверка соединения</Text>
+                    </View>
+                  </View>
+                  <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
+                </Pressable>
+              </>
+            ) : null}
           </View>
         </View>
 
@@ -222,9 +245,15 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        {/* AI Engine */}
+        {/* AI Audio Engine */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{t('settings.aiTitle')}</Text>
+          <View style={styles.sectionTitleRow}>
+            <Text style={styles.sectionTitle}>{t('aiAudio.title')}</Text>
+            <View style={styles.engineBadge}>
+              <MaterialIcons name="graphic-eq" size={9} color={colors.accentPrimary} />
+              <Text style={styles.engineBadgeText}>AUDIO #1</Text>
+            </View>
+          </View>
           <View style={styles.sectionCard}>
             <View style={styles.settingBlock}>
               <View style={styles.settingHeader}>
@@ -275,7 +304,111 @@ export default function SettingsScreen() {
 
               <Text style={styles.hintText}>{getSensitivityHint(settings.aiSensitivity)}</Text>
             </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.modelInfoBlock}>
+              <View style={styles.miRow}>
+                <MaterialIcons name="memory" size={12} color={colors.textMuted} />
+                <Text style={styles.miLabel}>Модель:</Text>
+                <Text style={styles.miValue}>SpectrAI Neural v1.0</Text>
+              </View>
+              <View style={styles.miRow}>
+                <MaterialIcons name="architecture" size={12} color={colors.textMuted} />
+                <Text style={styles.miLabel}>Арх:</Text>
+                <Text style={styles.miValue}>CNN + LSTM гибрид · 12.4 МБ</Text>
+              </View>
+              <View style={styles.miRow}>
+                <MaterialIcons name="speed" size={12} color={colors.textMuted} />
+                <Text style={styles.miLabel}>Задержка:</Text>
+                <Text style={styles.miValue}>{'< 80 мс/кадр'}</Text>
+              </View>
+            </View>
           </View>
+        </View>
+
+        {/* AI Photo Engine */}
+        <View style={styles.section}>
+          <View style={styles.sectionTitleRow}>
+            <Text style={styles.sectionTitle}>{t('aiPhoto.title')}</Text>
+            <View style={[styles.engineBadge, { borderColor: '#A371F7' }]}>
+              <MaterialIcons name="photo-camera" size={9} color="#A371F7" />
+              <Text style={[styles.engineBadgeText, { color: '#A371F7' }]}>PHOTO #2</Text>
+            </View>
+          </View>
+          <View style={styles.sectionCard}>
+            <View style={styles.modelInfoBlock}>
+              <View style={styles.miRow}>
+                <MaterialIcons name="memory" size={12} color={colors.textMuted} />
+                <Text style={styles.miLabel}>Модель:</Text>
+                <Text style={styles.miValue}>{t('aiPhoto.modelName')}</Text>
+              </View>
+              <View style={styles.miRow}>
+                <MaterialIcons name="architecture" size={12} color={colors.textMuted} />
+                <Text style={styles.miLabel}>Арх:</Text>
+                <Text style={styles.miValue}>{t('aiPhoto.architecture')}</Text>
+              </View>
+              <View style={styles.miRow}>
+                <MaterialIcons name="crop" size={12} color={colors.textMuted} />
+                <Text style={styles.miLabel}>Вход:</Text>
+                <Text style={styles.miValue}>{t('aiPhoto.inputSize')}</Text>
+              </View>
+              <View style={styles.miRow}>
+                <MaterialIcons name="label" size={12} color={colors.textMuted} />
+                <Text style={styles.miLabel}>Классы:</Text>
+                <Text style={styles.miValue}>{t('aiPhoto.classes')}</Text>
+              </View>
+              <View style={styles.miRow}>
+                <MaterialIcons name="speed" size={12} color={colors.textMuted} />
+                <Text style={styles.miLabel}>Задержка:</Text>
+                <Text style={styles.miValue}>{t('aiPhoto.latency')}</Text>
+              </View>
+              <View style={styles.miRow}>
+                <MaterialIcons name="save" size={12} color={colors.textMuted} />
+                <Text style={styles.miLabel}>Размер:</Text>
+                <Text style={styles.miValue}>{t('aiPhoto.modelSize')}</Text>
+              </View>
+            </View>
+
+            <View style={styles.divider} />
+
+            <Pressable
+              style={({ pressed }) => [styles.linkRow, pressed && styles.rowPressed]}
+              onPress={() => router.push('/photo-library')}
+            >
+              <View style={styles.toggleInfo}>
+                <MaterialIcons name="photo-library" size={18} color="#A371F7" />
+                <View style={styles.toggleTexts}>
+                  <Text style={styles.toggleLabel}>{t('photoLib.title')}</Text>
+                  <Text style={styles.toggleDescription}>Обработанные снимки и наборы кадров</Text>
+                </View>
+              </View>
+              <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
+            </Pressable>
+          </View>
+        </View>
+
+        {/* AI Training Guide */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>ОБУЧЕНИЕ AI</Text>
+          <Pressable
+            style={({ pressed }) => [styles.guideCard, pressed && styles.rowPressed]}
+            onPress={() => router.push('/ai-training-guide')}
+          >
+            <View style={styles.guideIcon}>
+              <MaterialIcons name="school" size={20} color="#F0D030" />
+            </View>
+            <View style={styles.guideContent}>
+              <Text style={styles.guideTitle}>{t('aiGuide.title')}</Text>
+              <Text style={styles.guideDesc}>{t('aiGuide.subtitle')}</Text>
+              <View style={styles.guideTags}>
+                <View style={styles.guideTag}><Text style={styles.guideTagText}>PYTHON</Text></View>
+                <View style={styles.guideTag}><Text style={styles.guideTagText}>FASTAPI</Text></View>
+                <View style={styles.guideTag}><Text style={styles.guideTagText}>ONNX</Text></View>
+              </View>
+            </View>
+            <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
+          </Pressable>
         </View>
 
         {/* Export */}
@@ -333,7 +466,6 @@ export default function SettingsScreen() {
           </Pressable>
         </View>
 
-        {/* Info */}
         <View style={styles.infoFooter}>
           <MaterialIcons name="info-outline" size={14} color={colors.textMuted} />
           <Text style={styles.infoFooterText}>{t('settings.footerInfo')}</Text>
@@ -415,10 +547,19 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   scrollContent: { padding: spacing.md, gap: spacing.lg, paddingBottom: spacing.xxl },
   section: { gap: spacing.sm },
+  sectionTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: spacing.xs },
   sectionTitle: {
     color: colors.textSecondary, fontSize: 11, fontWeight: '700',
     letterSpacing: 1.2, paddingLeft: spacing.xs,
   },
+  engineBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 3,
+    paddingHorizontal: 6, paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 1, borderColor: colors.accentPrimary,
+    backgroundColor: 'rgba(88,166,255,0.12)',
+  },
+  engineBadgeText: { color: colors.accentPrimary, fontSize: 8, fontWeight: '800', fontFamily: 'monospace', letterSpacing: 0.5 },
   sectionCard: {
     backgroundColor: colors.surface, borderRadius: borderRadius.lg, borderWidth: 1,
     borderColor: colors.surfaceBorder, overflow: 'hidden',
@@ -428,6 +569,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: spacing.md, paddingVertical: 14,
   },
+  linkRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: spacing.md, paddingVertical: 12,
+  },
+  rowPressed: { opacity: 0.7, backgroundColor: colors.surfaceElevated },
   toggleInfo: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm + 2, flex: 1, marginRight: spacing.sm,
   },
@@ -438,6 +584,10 @@ const styles = StyleSheet.create({
   settingHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   settingLabel: { color: colors.textPrimary, fontSize: 14, fontWeight: '600', flex: 1 },
   settingValueSmall: { color: colors.textSecondary, fontSize: 12, fontFamily: 'monospace', fontWeight: '600' },
+  modelInfoBlock: { padding: spacing.md, gap: 6 },
+  miRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  miLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '600', minWidth: 70 },
+  miValue: { color: colors.textPrimary, fontSize: 11, fontFamily: 'monospace', flex: 1 },
   chipRow: { flexDirection: 'row', gap: spacing.sm },
   chip: {
     flex: 1, paddingVertical: 10, paddingHorizontal: 12, borderRadius: borderRadius.sm,
@@ -497,4 +647,25 @@ const styles = StyleSheet.create({
   langName: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
   langNameActive: { color: colors.textPrimary },
   langCheck: { position: 'absolute', top: 8, right: 8 },
+  guideCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    backgroundColor: colors.surface, borderRadius: borderRadius.lg,
+    borderWidth: 1, borderColor: 'rgba(240,208,48,0.35)',
+    paddingHorizontal: spacing.md, paddingVertical: 12,
+  },
+  guideIcon: {
+    width: 36, height: 36, borderRadius: 8,
+    backgroundColor: 'rgba(240,208,48,0.15)',
+    alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: 'rgba(240,208,48,0.35)',
+  },
+  guideContent: { flex: 1, gap: 3 },
+  guideTitle: { color: colors.textPrimary, fontSize: 13, fontWeight: '700' },
+  guideDesc: { color: colors.textSecondary, fontSize: 10 },
+  guideTags: { flexDirection: 'row', gap: 4, marginTop: 2 },
+  guideTag: {
+    paddingHorizontal: 5, paddingVertical: 1,
+    borderRadius: 3, backgroundColor: colors.surfaceElevated,
+  },
+  guideTagText: { color: '#F0D030', fontSize: 8, fontWeight: '800', fontFamily: 'monospace' },
 });

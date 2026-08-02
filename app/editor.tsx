@@ -12,6 +12,8 @@ import { QRSyncModal } from '@/components/editor/QRSyncModal';
 import { EqualizerModal } from '@/components/editor/EqualizerModal';
 import { LevelsMenu, LEVELS_TOOLS } from '@/components/editor/LevelsMenu';
 import { useAudioEditor } from '@/hooks/useAudioEditor';
+import { useAudioPlayer } from '@/hooks/useAudioPlayer';
+import { useTabState } from '@/hooks/useTabState';
 import { useAutosave } from '@/hooks/useAutosave';
 import { useTimeline, MOCK_MARKERS, ImportMode, DuplicateOffset, DuplicateChainMode, SelectionPreset } from '@/hooks/useTimeline';
 import { useChainTemplates } from '@/hooks/useChainTemplates';
@@ -58,9 +60,27 @@ export default function EditorScreen() {
   ]);
   const [activeFileId, setActiveFileId] = useState<string>(openFiles[0].id);
 
+  // Real audio player via expo-av (falls back gracefully if no URI)
+  const audioSourceUri = (params as any).audioUri as string | undefined;
+  const audioPlayer = useAudioPlayer(audioSourceUri || null);
+
+  // Per-tab state persistence
+  const tabState = useTabState(activeFileId);
+
   const performAutosave = useCallback(() => {
     setOpenFiles((prev) => prev.map((f) => ({ ...f, isDirty: false })));
-  }, []);
+    // Persist current tab timeline state
+    if (activeFileId) {
+      tabState.persist({
+        regions: timeline.regions,
+        zoomLevel: timeline.zoomLevel,
+        scrollOffset: timeline.scrollOffset,
+        playheadTime,
+        regionEffectChains: timeline.regionEffectChains,
+        activeRegionId: timeline.activeRegionId,
+      });
+    }
+  }, [activeFileId, tabState, timeline, playheadTime]);
   const autosave = useAutosave(performAutosave, true);
 
   const [selectedMarker, setSelectedMarker] = useState<string | null>(null);
@@ -108,8 +128,19 @@ export default function EditorScreen() {
     goToPrevRegion,
   } = timeline;
 
-  // Playback timer - advances playhead during play (non-loop mode)
+  // Sync real audio player position → playhead (when audio loaded)
   useEffect(() => {
+    if (audioPlayer.isLoaded && audioPlayer.isPlaying) {
+      setPlayheadTime(audioPlayer.positionMs / 1000);
+      if (!isPlaying) setIsPlaying(true);
+    } else if (audioPlayer.isLoaded && !audioPlayer.isPlaying && isPlaying) {
+      setIsPlaying(false);
+    }
+  }, [audioPlayer.isLoaded, audioPlayer.isPlaying, audioPlayer.positionMs]);
+
+  // Fallback playback timer for simulation mode (no real audio)
+  useEffect(() => {
+    if (audioPlayer.isLoaded) return; // real audio driving playhead
     if (!isPlaying || isLooping) return;
     const interval = setInterval(() => {
       setPlayheadTime((prev) => {
@@ -122,7 +153,18 @@ export default function EditorScreen() {
       });
     }, 50);
     return () => clearInterval(interval);
-  }, [isPlaying, isLooping, sessionDuration]);
+  }, [isPlaying, isLooping, sessionDuration, audioPlayer.isLoaded]);
+
+  // Restore per-tab state when switching tabs
+  useEffect(() => {
+    if (!tabState.isRestored || !tabState.state) return;
+    const s = tabState.state;
+    if (s.savedAt > 0) {
+      if (s.playheadTime !== null && s.playheadTime !== undefined) {
+        setPlayheadTime(s.playheadTime);
+      }
+    }
+  }, [tabState.isRestored, activeFileId]);
 
   const activeRegionIndex = activeRegion ? regions.findIndex((r) => r.id === activeRegion.id) : -1;
 
@@ -450,6 +492,19 @@ export default function EditorScreen() {
   const handleTapSeek = (time: number) => {
     setPlayheadTime(time);
     seekToTime(time);
+    // Seek real audio if loaded
+    if (audioPlayer.isLoaded) {
+      audioPlayer.seek(time * 1000);
+    }
+  };
+
+  const handleTogglePlay = () => {
+    const next = !isPlaying;
+    setIsPlaying(next);
+    if (audioPlayer.isLoaded) {
+      if (next) audioPlayer.play();
+      else audioPlayer.pause();
+    }
   };
 
   const handleGrabNoise = () => {
@@ -851,7 +906,7 @@ export default function EditorScreen() {
                   isPlaying && styles.mainPlayBtnActive,
                   isLooping && isPlaying && styles.mainPlayBtnLoop,
                 ]}
-                onPress={() => setIsPlaying(!isPlaying)}
+                onPress={handleTogglePlay}
               >
                 <MaterialIcons
                   name={isPlaying ? 'pause' : isLooping ? 'loop' : 'play-arrow'}
@@ -859,7 +914,7 @@ export default function EditorScreen() {
                   color={colors.background}
                 />
               </Pressable>
-              <Pressable style={styles.stopBtnWp} onPress={() => { setIsPlaying(false); setPlayheadTime(null); }}>
+              <Pressable style={styles.stopBtnWp} onPress={() => { setIsPlaying(false); setPlayheadTime(null); if (audioPlayer.isLoaded) { audioPlayer.pause(); audioPlayer.seek(0); } }}>
                 <View style={styles.stopSquare} />
               </Pressable>
               <Pressable

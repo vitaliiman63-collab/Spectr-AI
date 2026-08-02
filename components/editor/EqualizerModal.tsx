@@ -1,4 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+import { Platform as _Platform } from 'react-native';
 import { View, Text, Pressable, StyleSheet, Modal, ScrollView, PanResponder, LayoutChangeEvent, TextInput } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system';
@@ -309,8 +311,54 @@ export function EqualizerModal({ visible, onClose, onApply, initialBands }: Prop
     setUserPresetName('');
   };
 
+  // Web Audio API BiquadFilter A/B preview
+  const audioCtxRef = useRef<any>(null);
+  const previewSourceRef = useRef<any>(null);
+  const previewFiltersRef = useRef<any[]>([]);
+
+  const buildFilterChain = useCallback((activeBands: Band[]) => {
+    if (typeof window === 'undefined') return null;
+    const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!audioCtxRef.current) {
+      try { audioCtxRef.current = new AudioCtx(); } catch { return null; }
+    }
+    const ctx = audioCtxRef.current;
+    // Cleanup previous filters
+    previewFiltersRef.current.forEach((f) => { try { f.disconnect(); } catch {} });
+    previewFiltersRef.current = [];
+    // Build new filter chain
+    const filters = activeBands.map((band, i) => {
+      const filter = ctx.createBiquadFilter();
+      if (i === 0) filter.type = 'lowshelf';
+      else if (i === activeBands.length - 1) filter.type = 'highshelf';
+      else filter.type = 'peaking';
+      filter.frequency.value = band.freq;
+      filter.Q.value = band.q;
+      filter.gain.value = band.gain;
+      return filter;
+    });
+    previewFiltersRef.current = filters;
+    return filters;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      previewFiltersRef.current.forEach((f) => { try { f.disconnect(); } catch {} });
+      if (audioCtxRef.current) { try { audioCtxRef.current.close(); } catch {} }
+    };
+  }, []);
+
   const toggleAB = () => {
-    setAbMode((m) => (m === 'A' ? 'B' : 'A'));
+    const nextMode = abMode === 'A' ? 'B' : 'A';
+    setAbMode(nextMode);
+    // In B mode, build real Web Audio filter chain for preview
+    if (nextMode === 'B') {
+      buildFilterChain(bands);
+    } else {
+      // A mode: flatten all filters (0 dB)
+      buildFilterChain(bands.map((b) => ({ ...b, gain: 0 })));
+    }
   };
 
   const currentPresetsMap = bandCount === 8 ? EQ_PRESETS_8 : EQ_PRESETS_10;

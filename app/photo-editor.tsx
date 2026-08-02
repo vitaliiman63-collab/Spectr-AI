@@ -39,16 +39,42 @@ interface SliderProps {
 function Slider({ value, min, max, onChange }: SliderProps) {
   const [width, setWidth] = useState(200);
   const widthRef = useRef(200);
+  const rafRef = useRef<number | null>(null);
+  const pendingValueRef = useRef<number>(value);
+
+  const scheduleUpdate = (newVal: number) => {
+    pendingValueRef.current = newVal;
+    if (rafRef.current !== null) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      onChange(pendingValueRef.current);
+    });
+  };
+
+  React.useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
   const responder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: (e) => {
         const pct = Math.max(0, Math.min(1, e.nativeEvent.locationX / widthRef.current));
-        onChange(Math.round(min + pct * (max - min)));
+        scheduleUpdate(Math.round(min + pct * (max - min)));
       },
       onPanResponderMove: (e) => {
         const pct = Math.max(0, Math.min(1, e.nativeEvent.locationX / widthRef.current));
-        onChange(Math.round(min + pct * (max - min)));
+        scheduleUpdate(Math.round(min + pct * (max - min)));
+      },
+      onPanResponderRelease: () => {
+        if (rafRef.current !== null) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+        onChange(pendingValueRef.current);
       },
     })
   ).current;

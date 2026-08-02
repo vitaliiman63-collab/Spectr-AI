@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { View, Text, Pressable, StyleSheet, Modal, ScrollView } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Modal, ScrollView, Dimensions } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { useLanguage } from '@/hooks/useLanguage';
@@ -62,6 +62,16 @@ export function LevelsMenu({
 }: Props) {
   const { t } = useLanguage();
   const [category, setCategory] = useState<LevelsCategory>('all');
+  const [screenWidth, setScreenWidth] = useState(() => Dimensions.get('window').width);
+
+  React.useEffect(() => {
+    const sub = Dimensions.addEventListener('change', ({ window }) => {
+      setScreenWidth(window.width);
+    });
+    return () => sub?.remove();
+  }, []);
+
+  const isCompact = screenWidth < 500;
 
   const filtered = useMemo(
     () => (category === 'all' ? LEVELS_TOOLS : LEVELS_TOOLS.filter((tool) => tool.category === category)),
@@ -104,8 +114,8 @@ export function LevelsMenu({
         <View style={styles.container}>
           <View style={styles.header}>
             <View style={styles.headerInfo}>
-              <MaterialIcons name="tune" size={18} color={colors.accentPrimary} />
-              <View>
+              <MaterialIcons name="tune" size={16} color={colors.accentPrimary} />
+              <View style={{ flex: 1 }}>
                 <Text style={styles.title}>{t('levels.title')}</Text>
                 <Text style={styles.subtitle}>{t('levels.subtitle')}</Text>
               </View>
@@ -115,14 +125,13 @@ export function LevelsMenu({
             </Pressable>
           </View>
 
-          {/* Noise sample indicator */}
           <View style={[styles.noiseBar, hasNoiseSample && styles.noiseBarActive]}>
             <MaterialIcons
               name={hasNoiseSample ? 'check-circle' : 'radio-button-unchecked'}
-              size={14}
+              size={12}
               color={hasNoiseSample ? colors.signalActive : colors.textMuted}
             />
-            <Text style={[styles.noiseBarText, hasNoiseSample && { color: colors.signalActive }]}>
+            <Text style={[styles.noiseBarText, hasNoiseSample && { color: colors.signalActive }]} numberOfLines={1}>
               {hasNoiseSample
                 ? t('levels.noiseSampleGrabbedMsg', { dur: noiseSampleDuration?.toFixed(1) ?? '0.0' })
                 : t('levels.noiseSampleNoneMsg')}
@@ -133,6 +142,7 @@ export function LevelsMenu({
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.categories}
+            style={styles.categoriesWrap}
           >
             {categories.map((cat) => {
               const isActive = category === cat;
@@ -140,13 +150,17 @@ export function LevelsMenu({
               return (
                 <Pressable
                   key={cat}
-                  style={[styles.catChip, isActive && { backgroundColor: catColor, borderColor: catColor }]}
+                  style={[
+                    styles.catChip,
+                    isCompact && styles.catChipCompact,
+                    isActive && { backgroundColor: catColor, borderColor: catColor }
+                  ]}
                   onPress={() => setCategory(cat)}
                 >
                   {cat !== 'all' ? (
                     <MaterialIcons
                       name={CATEGORY_META[cat].icon}
-                      size={11}
+                      size={10}
                       color={isActive ? colors.background : catColor}
                     />
                   ) : null}
@@ -163,9 +177,9 @@ export function LevelsMenu({
             })}
           </ScrollView>
 
-          <Text style={styles.hint}>{t('levels.hint')}</Text>
+          <Text style={styles.hint} numberOfLines={2}>{t('levels.hint')}</Text>
 
-          <ScrollView style={styles.list} showsVerticalScrollIndicator={false}>
+          <ScrollView style={styles.list} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: spacing.md }}>
             {filtered.map((tool) => {
               const meta = CATEGORY_META[tool.category];
               const disabled = isToolDisabled(tool);
@@ -177,10 +191,10 @@ export function LevelsMenu({
                   disabled={disabled}
                 >
                   <View style={[styles.toolIcon, { backgroundColor: `${meta.color}22`, borderColor: `${meta.color}66` }]}>
-                    <MaterialIcons name={tool.icon} size={18} color={disabled ? colors.textMuted : meta.color} />
+                    <MaterialIcons name={tool.icon} size={16} color={disabled ? colors.textMuted : meta.color} />
                   </View>
                   <View style={styles.toolInfo}>
-                    <Text style={[styles.toolName, disabled && { color: colors.textMuted }]}>
+                    <Text style={[styles.toolName, disabled && { color: colors.textMuted }]} numberOfLines={1}>
                       {t(tool.labelKey)}
                     </Text>
                     <Text style={styles.toolDesc} numberOfLines={2}>
@@ -201,7 +215,7 @@ export function LevelsMenu({
                   </View>
                   <MaterialIcons
                     name="chevron-right"
-                    size={20}
+                    size={18}
                     color={disabled ? colors.textMuted : colors.textSecondary}
                   />
                 </Pressable>
@@ -220,77 +234,84 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
-    maxHeight: '88%',
-    minHeight: '65%',
-    paddingBottom: spacing.md,
+    maxHeight: '92%',
+    minHeight: '75%',
+    paddingBottom: spacing.sm,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
+    paddingTop: spacing.sm + 2,
+    paddingBottom: 6,
     borderBottomWidth: 1,
     borderBottomColor: colors.surfaceBorder,
+    gap: 8,
   },
-  headerInfo: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { color: colors.textPrimary, fontSize: 16, fontWeight: '700' },
-  subtitle: { color: colors.textMuted, fontSize: 10, marginTop: 1 },
+  headerInfo: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
+  title: { color: colors.textPrimary, fontSize: 14, fontWeight: '700' },
+  subtitle: { color: colors.textMuted, fontSize: 9, marginTop: 1 },
   closeBtn: { padding: 4 },
   noiseBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     marginHorizontal: spacing.md,
-    marginTop: spacing.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+    marginTop: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
     borderRadius: borderRadius.sm,
     backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
     borderColor: colors.surfaceBorder,
   },
   noiseBarActive: { borderColor: 'rgba(63,185,80,0.4)', backgroundColor: 'rgba(63,185,80,0.08)' },
-  noiseBarText: { color: colors.textSecondary, fontSize: 11, fontWeight: '500', flex: 1 },
-  categories: { gap: 5, paddingHorizontal: spacing.md, paddingVertical: 10 },
+  noiseBarText: { color: colors.textSecondary, fontSize: 10, fontWeight: '500', flex: 1 },
+  categoriesWrap: { flexGrow: 0, maxHeight: 42 },
+  categories: { gap: 4, paddingHorizontal: spacing.md, paddingVertical: 6, alignItems: 'center' },
   catChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 14,
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 10,
     backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
     borderColor: 'transparent',
+    minHeight: 26,
   },
-  catChipText: { color: colors.textSecondary, fontSize: 11, fontWeight: '700' },
+  catChipCompact: {
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+  },
+  catChipText: { color: colors.textSecondary, fontSize: 10, fontWeight: '700' },
   catCount: {
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 6,
+    paddingHorizontal: 4,
+    paddingVertical: 0,
+    borderRadius: 5,
     backgroundColor: colors.surface,
-    minWidth: 18,
+    minWidth: 16,
     alignItems: 'center',
   },
-  catCountText: { color: colors.textPrimary, fontSize: 9, fontWeight: '700', fontFamily: 'monospace' },
+  catCountText: { color: colors.textPrimary, fontSize: 8, fontWeight: '700', fontFamily: 'monospace' },
   hint: {
     color: colors.textMuted,
-    fontSize: 11,
+    fontSize: 10,
     fontStyle: 'italic',
     textAlign: 'center',
-    paddingVertical: 4,
+    paddingVertical: 3,
     paddingHorizontal: spacing.md,
   },
-  list: { flex: 1, paddingHorizontal: spacing.md, paddingTop: 4 },
+  list: { flex: 1, paddingHorizontal: spacing.md, paddingTop: 2 },
   toolRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    marginBottom: 6,
+    gap: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    marginBottom: 4,
     backgroundColor: colors.surfaceElevated,
     borderRadius: borderRadius.sm,
     borderWidth: 1,
@@ -298,26 +319,26 @@ const styles = StyleSheet.create({
   },
   toolRowDisabled: { opacity: 0.5 },
   toolIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
+    width: 32,
+    height: 32,
+    borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
   },
-  toolInfo: { flex: 1, gap: 2 },
-  toolName: { color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
-  toolDesc: { color: colors.textMuted, fontSize: 10, lineHeight: 13 },
+  toolInfo: { flex: 1, gap: 1 },
+  toolName: { color: colors.textPrimary, fontSize: 12, fontWeight: '600' },
+  toolDesc: { color: colors.textMuted, fontSize: 9, lineHeight: 12 },
   reqTag: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
     alignSelf: 'flex-start',
-    paddingHorizontal: 5,
+    paddingHorizontal: 4,
     paddingVertical: 1,
-    marginTop: 3,
+    marginTop: 2,
     backgroundColor: 'rgba(210,153,34,0.15)',
-    borderRadius: 4,
+    borderRadius: 3,
   },
   reqTagText: { color: colors.aiDetection, fontSize: 8, fontWeight: '600' },
 });
