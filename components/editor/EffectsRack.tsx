@@ -85,6 +85,7 @@ interface Props {
   onApplyEffect: (effectId: string, params: Record<string, number>) => void;
   presets: SelectionPreset[];
   hasRegions: boolean;
+  hasSelection?: boolean;
   onSavePreset: (name: string) => void;
   onLoadPreset: (id: string) => void;
   onDeletePreset: (id: string) => void;
@@ -92,12 +93,15 @@ interface Props {
   onImportJson: () => void;
   onQRSync: () => void;
   onWarnNoRegions: () => void;
+  onPreview?: (effectId: string, params: Record<string, number>, scope: 'selection' | 'full') => void;
+  isPreviewingId?: string | null;
 }
 
 export function EffectsRack({
   onApplyEffect,
   presets,
   hasRegions,
+  hasSelection = false,
   onSavePreset,
   onLoadPreset,
   onDeletePreset,
@@ -105,6 +109,8 @@ export function EffectsRack({
   onImportJson,
   onQRSync,
   onWarnNoRegions,
+  onPreview,
+  isPreviewingId,
 }: Props) {
   const { t } = useLanguage();
   const [activeEffect, setActiveEffect] = useState<EffectId | null>(null);
@@ -139,6 +145,18 @@ export function EffectsRack({
     });
 
     onApplyEffect(activeEffect, params);
+  };
+
+  const handlePreview = () => {
+    if (!activeEffect || !onPreview) return;
+    const effect = EFFECTS.find((e) => e.id === activeEffect);
+    if (!effect) return;
+    const params: Record<string, number> = {};
+    effect.params.forEach((p) => {
+      params[p.id] = getParamValue(activeEffect, p.id, p.value);
+    });
+    const scope: 'selection' | 'full' = hasSelection ? 'selection' : 'full';
+    onPreview(activeEffect, params, scope);
   };
 
   const activeConfig = EFFECTS.find((e) => e.id === activeEffect);
@@ -274,9 +292,30 @@ export function EffectsRack({
             })}
 
             <View style={styles.actionRow}>
-              <Pressable style={styles.previewBtn}>
-                <MaterialIcons name="play-arrow" size={16} color={colors.accentPrimary} />
-                <Text style={styles.previewBtnText}>{t('common.preview')}</Text>
+              <Pressable
+                style={[
+                  styles.previewBtn,
+                  isPreviewingId === activeEffect && styles.previewBtnActive,
+                ]}
+                onPress={handlePreview}
+              >
+                <MaterialIcons
+                  name={isPreviewingId === activeEffect ? 'stop' : 'play-arrow'}
+                  size={16}
+                  color={isPreviewingId === activeEffect ? colors.background : colors.accentPrimary}
+                />
+                <Text
+                  style={[
+                    styles.previewBtnText,
+                    isPreviewingId === activeEffect && { color: colors.background },
+                  ]}
+                >
+                  {isPreviewingId === activeEffect
+                    ? t('common.close')
+                    : hasSelection
+                    ? `${t('common.preview')} · sel`
+                    : t('common.preview')}
+                </Text>
               </Pressable>
               <Pressable style={styles.applyBtn} onPress={handleApply}>
                 <MaterialIcons name="check" size={16} color={colors.background} />
@@ -375,6 +414,7 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: colors.surfaceBorder,
   },
   previewBtnText: { color: colors.accentPrimary, fontSize: 12, fontWeight: '600' },
+  previewBtnActive: { backgroundColor: colors.accentPrimary, borderColor: colors.accentPrimary },
   applyBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: 4, paddingVertical: 10, borderRadius: borderRadius.sm,

@@ -3,6 +3,8 @@ import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
+import * as DocumentPicker from 'expo-document-picker';
+import { useServerOptional } from '@/contexts/ServerContext';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { WaveformTimeline } from '@/components/editor/WaveformTimeline';
 import { AICleanPanel } from '@/components/editor/AICleanPanel';
@@ -92,6 +94,10 @@ export default function EditorScreen() {
   const [playheadTime, setPlayheadTime] = useState<number | null>(null);
   const [eqVisible, setEqVisible] = useState(false);
   const [levelsVisible, setLevelsVisible] = useState(false);
+  const [importedTitle, setImportedTitle] = useState<string | null>(null);
+  const [stateRestoredVisible, setStateRestoredVisible] = useState(false);
+  const [previewingId, setPreviewingId] = useState<string | null>(null);
+  const server = useServerOptional();
 
   const {
     regions,
@@ -160,10 +166,22 @@ export default function EditorScreen() {
     if (!tabState.isRestored || !tabState.state) return;
     const s = tabState.state;
     if (s.savedAt > 0) {
+      timeline.restoreState({
+        regions: s.regions,
+        regionEffectChains: s.regionEffectChains,
+        zoomLevel: s.zoomLevel,
+        scrollOffset: s.scrollOffset,
+        playheadTime: s.playheadTime,
+        activeRegionId: s.activeRegionId,
+      });
       if (s.playheadTime !== null && s.playheadTime !== undefined) {
         setPlayheadTime(s.playheadTime);
       }
+      setStateRestoredVisible(true);
+      const timer = setTimeout(() => setStateRestoredVisible(false), 2500);
+      return () => clearTimeout(timer);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabState.isRestored, activeFileId]);
 
   const activeRegionIndex = activeRegion ? regions.findIndex((r) => r.id === activeRegion.id) : -1;
@@ -443,6 +461,31 @@ export default function EditorScreen() {
     router.push('/chain-template-editor');
   };
 
+  const handleImportAudio = async () => {
+    try {
+      const pick = await DocumentPicker.getDocumentAsync({
+        type: 'audio/*',
+        multiple: false,
+        copyToCacheDirectory: true,
+      });
+      if (pick.canceled || !pick.assets || pick.assets.length === 0) return;
+      const file = pick.assets[0];
+      const displayName = file.name || 'imported_audio';
+      setImportedTitle(displayName);
+      // Update active tab title
+      setOpenFiles((prev) =>
+        prev.map((f) => (f.id === activeFileId ? { ...f, title: displayName, isDirty: true } : f))
+      );
+      // Load audio via player
+      if (audioPlayer.load) {
+        audioPlayer.load(file.uri);
+      }
+      showAlert(t('editor.importAudioTitle'), t('editor.importAudioMsg', { name: displayName }));
+    } catch {
+      showAlert(t('editor.importAudioErrorTitle'), t('editor.importAudioErrorMsg'));
+    }
+  };
+
   const handleSaveChainPreset = (regionId: string, name: string) => {
     const saved = saveChainAsPreset(regionId, name);
     if (saved) {
@@ -605,6 +648,26 @@ export default function EditorScreen() {
           />
           <Text style={styles.autosaveText}>{autosave.getRelativeLabel(t)}</Text>
         </View>
+        {server && server.config ? (
+          <View style={[styles.latencyBadge, { borderColor: server.isConnected ? colors.signalActive : colors.aiHighConfidence }]}>
+            <MaterialIcons
+              name={server.isConnected ? 'wifi' : 'wifi-off'}
+              size={10}
+              color={server.isConnected ? colors.signalActive : colors.aiHighConfidence}
+            />
+            <Text style={[styles.latencyText, { color: server.isConnected ? colors.signalActive : colors.aiHighConfidence }]}>
+              {server.isConnected && server.latency !== null
+                ? t('editor.latencyLabel', { ms: server.latency })
+                : t('editor.latencyOffline')}
+            </Text>
+          </View>
+        ) : null}
+        {stateRestoredVisible ? (
+          <View style={styles.restoredBadge}>
+            <MaterialIcons name="restore" size={10} color={colors.accentPrimary} />
+            <Text style={styles.restoredText}>{t('editor.stateRestoredBadge')}</Text>
+          </View>
+        ) : null}
         {isPlaying ? (
           <View style={styles.playingBadge}>
             <View style={styles.playingDot} />
@@ -701,6 +764,10 @@ export default function EditorScreen() {
           <Pressable onPress={autosave.triggerSave} style={styles.toolIconBtn}>
             <MaterialIcons name="save" size={13} color={colors.textPrimary} />
             <Text style={styles.toolIconText}>{t('editor.manualSaveBtn')}</Text>
+          </Pressable>
+          <Pressable onPress={handleImportAudio} style={styles.toolIconBtn}>
+            <MaterialIcons name="file-upload" size={13} color={colors.accentPrimary} />
+            <Text style={[styles.toolIconText, { color: colors.accentPrimary }]}>{t('editor.importAudioBtn')}</Text>
           </Pressable>
         </ScrollView>
       </View>
@@ -982,6 +1049,7 @@ export default function EditorScreen() {
               onApplyEffect={handleApplyEffect}
               presets={presets}
               hasRegions={regions.length > 0}
+              hasSelection={!!activeRegion}
               onSavePreset={handleSavePreset}
               onLoadPreset={handleLoadPreset}
               onDeletePreset={handleDeletePreset}
@@ -989,6 +1057,34 @@ export default function EditorScreen() {
               onImportJson={handleImportPresets}
               onQRSync={() => setQrVisible(true)}
               onWarnNoRegions={() => showAlert(t('editor.noRegionsTitle'), t('editor.noRegionsMsg'))}
+              onPreview={(effectId, _params, scope) => {
+                if (previewingId === effectId) {
+                  // Stop
+                  setPreviewingId(null);
+                  setIsPlaying(false);
+                  if (audioPlayer.isLoaded) audioPlayer.pause();
+                  showAlert(t('editor.previewStoppedTitle'), t('editor.previewStoppedMsg'));
+                } else {
+                  // Start
+                  setPreviewingId(effectId);
+                  const scopeLabel = scope === 'selection' ? t('editor.previewScopeSelection') : t('editor.previewScopeFull');
+                  // Seek to selection start if scope=selection
+                  if (scope === 'selection' && activeRegion) {
+                    setPlayheadTime(activeRegion.startTime);
+                    if (audioPlayer.isLoaded) audioPlayer.seek(activeRegion.startTime * 1000);
+                  } else {
+                    setPlayheadTime(0);
+                    if (audioPlayer.isLoaded) audioPlayer.seek(0);
+                  }
+                  setIsPlaying(true);
+                  if (audioPlayer.isLoaded) audioPlayer.play();
+                  showAlert(
+                    t('editor.previewPlayingTitle'),
+                    t('editor.previewPlayingMsg', { scope: scopeLabel, name: effectId })
+                  );
+                }
+              }}
+              isPreviewingId={previewingId}
             />
           )}
         </View>
@@ -1555,6 +1651,38 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: '600',
     fontFamily: 'monospace',
+  },
+  latencyBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 5,
+    paddingVertical: 3,
+    borderRadius: 3,
+    borderWidth: 1,
+    backgroundColor: 'rgba(0,0,0,0.2)',
+  },
+  latencyText: {
+    fontSize: 9,
+    fontWeight: '700',
+    fontFamily: 'monospace',
+  },
+  restoredBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 5,
+    paddingVertical: 3,
+    borderRadius: 3,
+    backgroundColor: 'rgba(88,166,255,0.18)',
+    borderWidth: 1,
+    borderColor: colors.accentPrimary,
+  },
+  restoredText: {
+    color: colors.accentPrimary,
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
   playingBadge: {
     flexDirection: 'row',

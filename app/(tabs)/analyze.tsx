@@ -78,6 +78,10 @@ export default function PhotoAIScreen() {
     router.push({ pathname: '/photo-editor', params: { source: 'blank' } });
   };
 
+  const handleOpenLibrary = () => {
+    router.push('/photo-library');
+  };
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
@@ -143,6 +147,12 @@ export default function PhotoAIScreen() {
             <MaterialIcons name="edit" size={20} color={colors.aiDetection} />
             <Text style={styles.actionTitle}>{t('photo.editorBtn')}</Text>
             <Text style={styles.actionDesc}>{t('photo.editorDesc')}</Text>
+          </Pressable>
+
+          <Pressable style={styles.actionCard} onPress={handleOpenLibrary}>
+            <MaterialIcons name="photo-library" size={20} color="#A371F7" />
+            <Text style={styles.actionTitle}>{t('photoLib.openBtn')}</Text>
+            <Text style={styles.actionDesc}>{t('photoLib.openDesc')}</Text>
           </Pressable>
         </View>
 

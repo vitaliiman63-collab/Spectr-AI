@@ -6,6 +6,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { useAlert } from '@/template';
 import { useLanguage } from '@/hooks/useLanguage';
+import { useRecordingSessions } from '@/hooks/useRecordingSessions';
 
 interface PresetData {
   id: 'ghost_hunt' | 'radio_scan' | 'scientific' | 'voice_clean';
@@ -61,6 +62,7 @@ export default function QuickStartScreen() {
   const router = useRouter();
   const { showAlert } = useAlert();
   const { t } = useLanguage();
+  const rec = useRecordingSessions();
 
   const getPresetTitle = (id: PresetData['id']) => {
     switch (id) {
@@ -90,6 +92,10 @@ export default function QuickStartScreen() {
   };
 
   const handleLaunch = (preset: PresetData) => {
+    // Auto-start recording in LiveMonitor for the selected preset
+    if (!rec.isRecording) {
+      rec.startRecording(`quickstart:${preset.id}`, getPresetTitle(preset.id), preset.color);
+    }
     showAlert(
       t('quickstart.sessionStartedTitle'),
       t('quickstart.sessionStartedMsg', { name: getPresetTitle(preset.id), gen: preset.generator }),

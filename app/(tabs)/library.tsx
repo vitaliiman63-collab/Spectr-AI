@@ -6,6 +6,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useAlert } from '@/template';
+import { useRecordingSessions } from '@/hooks/useRecordingSessions';
 
 interface Session {
   id: string;
@@ -39,9 +40,24 @@ export default function LibraryScreen() {
   const { t } = useLanguage();
   const { showAlert } = useAlert();
 
-  const [sessions, setSessions] = useState<Session[]>(INITIAL_SESSIONS);
+  const rec = useRecordingSessions();
+  const [baseSessions, setBaseSessions] = useState<Session[]>(INITIAL_SESSIONS);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
+  const sessions = useMemo<Session[]>(() => {
+    const userAsSessions: Session[] = rec.sessions.map((s) => ({
+      id: s.id,
+      title: s.title,
+      date: s.date,
+      duration: s.duration,
+      detections: s.detections,
+      maxConfidence: s.maxConfidence,
+      preset: s.preset,
+      presetColor: s.presetColor,
+    }));
+    return [...userAsSessions, ...baseSessions];
+  }, [rec.sessions, baseSessions]);
 
   const selectedCount = selectedIds.size;
   const allSelected = selectedCount === sessions.length && sessions.length > 0;
@@ -82,7 +98,8 @@ export default function LibraryScreen() {
         style: 'destructive',
         onPress: () => {
           const count = selectedIds.size;
-          setSessions((prev) => prev.filter((s) => !selectedIds.has(s.id)));
+          rec.deleteSessions(selectedIds);
+          setBaseSessions((prev) => prev.filter((s) => !selectedIds.has(s.id)));
           setSelectedIds(new Set());
           setSelectMode(false);
           showAlert(t('library.deletedTitle'), t('library.deletedMsg', { count }));

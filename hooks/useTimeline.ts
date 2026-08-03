@@ -877,6 +877,27 @@ export function useTimeline(totalDuration: number) {
     [totalDuration]
   );
 
+  const restoreState = useCallback(
+    (state: {
+      regions?: SelectionRegion[];
+      regionEffectChains?: Record<string, RegionEffectChain>;
+      zoomLevel?: number;
+      scrollOffset?: number;
+      playheadTime?: number | null;
+      activeRegionId?: string | null;
+    }) => {
+      if (state.regions && Array.isArray(state.regions)) setRegions(state.regions);
+      if (state.regionEffectChains && typeof state.regionEffectChains === 'object') {
+        setRegionEffectChains(state.regionEffectChains);
+      }
+      if (typeof state.zoomLevel === 'number') setZoomLevel(state.zoomLevel);
+      if (typeof state.scrollOffset === 'number') setScrollOffset(state.scrollOffset);
+      if (state.playheadTime !== undefined) setPlayheadTimeState(state.playheadTime);
+      if (state.activeRegionId !== undefined) setActiveRegionIdState(state.activeRegionId);
+    },
+    []
+  );
+
   const grabNoiseSample = useCallback((): { startTime: number; endTime: number; duration: number } | null => {
     if (!activeRegion) return null;
     const sample = {
@@ -942,5 +963,6 @@ export function useTimeline(totalDuration: number) {
     importSinglePreset,
     exportPresetsJSON,
     importPresetsJSON,
+    restoreState,
   };
 }

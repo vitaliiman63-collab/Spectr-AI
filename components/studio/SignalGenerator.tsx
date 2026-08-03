@@ -3,6 +3,7 @@ import { View, Text, Pressable, StyleSheet, PanResponder, LayoutChangeEvent } fr
 import { MaterialIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { useLanguage } from '@/hooks/useLanguage';
+import { useRecordingSessions } from '@/hooks/useRecordingSessions';
 
 const NOISE_TYPE_IDS = ['white', 'pink', 'sweep', 'tone'] as const;
 
@@ -61,10 +62,26 @@ function DragSlider({ value, onChange, color, disabled }: DragSliderProps) {
 
 export function SignalGenerator() {
   const { t } = useLanguage();
+  const rec = useRecordingSessions();
   const [activeType, setActiveType] = useState<typeof NOISE_TYPE_IDS[number]>('white');
   const [isPlaying, setIsPlaying] = useState(false);
   const [amplitude, setAmplitude] = useState(65);
   const [outputLevel, setOutputLevel] = useState(75);
+
+  const handleTogglePlay = () => {
+    const nextPlaying = !isPlaying;
+    setIsPlaying(nextPlaying);
+    if (nextPlaying) {
+      const noiseLabel = activeType.charAt(0).toUpperCase() + activeType.slice(1) + ' Signal';
+      if (!rec.isRecording) {
+        rec.startRecording(`signal_gen:${activeType}`, noiseLabel, colors.signalActive);
+      }
+    } else {
+      if (rec.isRecording && rec.source?.startsWith('signal_gen:')) {
+        rec.stopRecording();
+      }
+    }
+  };
 
   const getNoiseLabel = (id: typeof NOISE_TYPE_IDS[number]) => {
     switch (id) {
@@ -150,7 +167,7 @@ export function SignalGenerator() {
 
       <Pressable
         style={[styles.startButton, isPlaying && styles.startButtonActive]}
-        onPress={() => setIsPlaying(!isPlaying)}
+        onPress={handleTogglePlay}
       >
         <MaterialIcons
           name={isPlaying ? 'stop' : 'play-arrow'}

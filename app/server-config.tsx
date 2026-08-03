@@ -7,6 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useAlert } from '@/template';
+import { useServerOptional } from '@/contexts/ServerContext';
 
 const STORAGE_KEY = '@spectrai_server_config';
 
@@ -35,10 +36,12 @@ export default function ServerConfigScreen() {
   const router = useRouter();
   const { t } = useLanguage();
   const { showAlert } = useAlert();
+  const server = useServerOptional();
   const [cfg, setCfg] = useState<ServerConfig>(DEFAULT);
   const [testing, setTesting] = useState(false);
   const [status, setStatus] = useState<'unknown' | 'connected' | 'disconnected'>('unknown');
   const [pingMs, setPingMs] = useState<number | null>(null);
+  const [autoReconnect, setAutoReconnect] = useState(true);
 
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEY)
@@ -87,6 +90,7 @@ export default function ServerConfigScreen() {
   const handleSave = async () => {
     try {
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+      if (server) await server.reloadConfig();
       showAlert(t('server.savedTitle'), t('server.savedMsg'));
     } catch {}
   };
@@ -250,6 +254,99 @@ export default function ServerConfigScreen() {
             <Text style={styles.pingBadge}>{pingMs} ms</Text>
           ) : null}
         </Pressable>
+
+        {/* Auto-reconnect toggle */}
+        <View style={styles.autoReconnectRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.autoReconnectLabel}>{t('server.autoReconnectLabel')}</Text>
+            <Text style={styles.autoReconnectHint}>{t('server.autoReconnectHint')}</Text>
+          </View>
+          <Switch
+            value={autoReconnect}
+            onValueChange={setAutoReconnect}
+            trackColor={{ false: colors.surfaceElevated, true: `${colors.signalActive}80` }}
+            thumbColor={autoReconnect ? colors.signalActive : colors.textMuted}
+          />
+        </View>
+
+        {/* Real-time ping graph */}
+        {server && server.pingSamples.length > 0 ? (
+          <View style={styles.graphSection}>
+            <View style={styles.graphHeader}>
+              <Text style={styles.sectionLabel}>{t('server.pingGraphTitle')}</Text>
+              {server.latency !== null ? (
+                <Text style={styles.graphLatencyValue}>{server.latency} мс</Text>
+              ) : null}
+            </View>
+            <View style={styles.graphContainer}>
+              {server.pingSamples.slice(-20).map((s, idx) => {
+                const maxMs = 500;
+                const heightPct = s.ms !== null ? Math.min(100, (s.ms / maxMs) * 100) : 100;
+                const color = !s.ok ? colors.aiHighConfidence : s.ms && s.ms > 300 ? colors.aiDetection : colors.signalActive;
+                return (
+                  <View key={idx} style={styles.graphBarWrap}>
+                    <View style={[styles.graphBar, { height: `${Math.max(4, heightPct)}%`, backgroundColor: color }]} />
+                  </View>
+                );
+              })}
+            </View>
+            <View style={styles.graphStatsRow}>
+              <View style={styles.graphStat}>
+                <Text style={styles.graphStatLabel}>{t('server.avgPingStat')}</Text>
+                <Text style={styles.graphStatValue}>
+                  {(() => {
+                    const valid = server.pingSamples.filter((s) => s.ms !== null).map((s) => s.ms!);
+                    if (valid.length === 0) return '—';
+                    return `${Math.round(valid.reduce((a, b) => a + b, 0) / valid.length)} мс`;
+                  })()}
+                </Text>
+              </View>
+              <View style={styles.graphStat}>
+                <Text style={styles.graphStatLabel}>{t('server.successRateStat')}</Text>
+                <Text style={styles.graphStatValue}>
+                  {(() => {
+                    const ok = server.pingSamples.filter((s) => s.ok).length;
+                    return `${Math.round((ok / server.pingSamples.length) * 100)}%`;
+                  })()}
+                </Text>
+              </View>
+            </View>
+          </View>
+        ) : null}
+
+        {/* Connection history */}
+        {server ? (
+          <View style={styles.historySection}>
+            <View style={styles.graphHeader}>
+              <Text style={styles.sectionLabel}>{t('server.historyTitle')}</Text>
+              {server.history.length > 0 ? (
+                <Pressable onPress={server.clearHistory} hitSlop={6}>
+                  <Text style={styles.clearHistoryBtn}>{t('server.clearHistoryBtn')}</Text>
+                </Pressable>
+              ) : null}
+            </View>
+            {server.history.length === 0 ? (
+              <Text style={styles.historyEmpty}>{t('server.historyEmpty')}</Text>
+            ) : (
+              <View style={styles.historyList}>
+                {server.history.slice(0, 10).map((h, idx) => {
+                  const time = new Date(h.at);
+                  const timeStr = `${String(time.getHours()).padStart(2, '0')}:${String(time.getMinutes()).padStart(2, '0')}:${String(time.getSeconds()).padStart(2, '0')}`;
+                  return (
+                    <View key={idx} style={styles.historyItem}>
+                      <View style={[styles.historyDot, { backgroundColor: h.ok ? colors.signalActive : colors.aiHighConfidence }]} />
+                      <Text style={styles.historyTime}>{timeStr}</Text>
+                      <Text style={styles.historyEndpoint}>{h.endpoint}</Text>
+                      <Text style={[styles.historyMs, { color: h.ok ? colors.signalActive : colors.aiHighConfidence }]}>
+                        {h.ms !== null ? `${h.ms} мс` : 'FAIL'}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+        ) : null}
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
@@ -342,4 +439,54 @@ const styles = StyleSheet.create({
     backgroundColor: colors.signalActive,
   },
   saveBtnText: { color: colors.background, fontSize: 14, fontWeight: '800' },
+  autoReconnectRow: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: spacing.md, paddingVertical: 10,
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.md,
+    borderWidth: 1, borderColor: colors.surfaceBorder,
+    marginTop: spacing.sm,
+  },
+  autoReconnectLabel: { color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
+  autoReconnectHint: { color: colors.textMuted, fontSize: 10, marginTop: 2 },
+  graphSection: {
+    backgroundColor: colors.surface, borderRadius: borderRadius.md,
+    borderWidth: 1, borderColor: colors.surfaceBorder,
+    padding: spacing.md, gap: 8, marginTop: spacing.sm,
+  },
+  graphHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  graphLatencyValue: { color: colors.signalActive, fontSize: 13, fontWeight: '800', fontFamily: 'monospace' },
+  graphContainer: {
+    flexDirection: 'row', alignItems: 'flex-end',
+    height: 60, gap: 2,
+    backgroundColor: colors.background, borderRadius: 4,
+    paddingHorizontal: 4, paddingVertical: 4,
+  },
+  graphBarWrap: { flex: 1, height: '100%', justifyContent: 'flex-end' },
+  graphBar: { width: '100%', borderRadius: 1, minHeight: 3 },
+  graphStatsRow: { flexDirection: 'row', gap: 8 },
+  graphStat: {
+    flex: 1, paddingVertical: 6, paddingHorizontal: 8,
+    borderRadius: 4, backgroundColor: colors.surfaceElevated,
+    alignItems: 'center', gap: 2,
+  },
+  graphStatLabel: { color: colors.textMuted, fontSize: 9, fontWeight: '600', letterSpacing: 0.5 },
+  graphStatValue: { color: colors.textPrimary, fontSize: 12, fontWeight: '800', fontFamily: 'monospace' },
+  historySection: {
+    backgroundColor: colors.surface, borderRadius: borderRadius.md,
+    borderWidth: 1, borderColor: colors.surfaceBorder,
+    padding: spacing.md, gap: 8, marginTop: spacing.sm,
+  },
+  clearHistoryBtn: { color: colors.accentPrimary, fontSize: 10, fontWeight: '700' },
+  historyEmpty: { color: colors.textMuted, fontSize: 11, fontStyle: 'italic', textAlign: 'center', paddingVertical: 8 },
+  historyList: { gap: 4 },
+  historyItem: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 8, paddingVertical: 5,
+    borderRadius: 3, backgroundColor: colors.surfaceElevated,
+  },
+  historyDot: { width: 6, height: 6, borderRadius: 3 },
+  historyTime: { color: colors.textSecondary, fontSize: 10, fontFamily: 'monospace' },
+  historyEndpoint: { color: colors.textPrimary, fontSize: 10, fontFamily: 'monospace', flex: 1 },
+  historyMs: { fontSize: 10, fontWeight: '700', fontFamily: 'monospace' },
 });

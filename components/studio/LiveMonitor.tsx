@@ -3,35 +3,58 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { useLanguage } from '@/hooks/useLanguage';
+import { useRecordingSessions } from '@/hooks/useRecordingSessions';
+import { useAlert } from '@/template';
 
 export function LiveMonitor() {
   const { t } = useLanguage();
-  const [isRecording, setIsRecording] = useState(false);
+  const { showAlert } = useAlert();
+  const rec = useRecordingSessions();
   const [timer, setTimer] = useState(0);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  const isRecording = rec.isRecording;
+
   useEffect(() => {
     if (isRecording) {
+      if (rec.startedAt) {
+        setTimer(Math.floor((Date.now() - rec.startedAt) / 1000));
+      }
       intervalRef.current = setInterval(() => {
-        setTimer((prev) => prev + 1);
-      }, 1000);
+        if (rec.startedAt) {
+          setTimer(Math.floor((Date.now() - rec.startedAt) / 1000));
+        }
+      }, 500);
     } else {
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
         intervalRef.current = null;
       }
+      setTimer(0);
     }
     return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-      }
+      if (intervalRef.current) clearInterval(intervalRef.current);
     };
-  }, [isRecording]);
+  }, [isRecording, rec.startedAt]);
 
   const formatTime = (seconds: number) => {
     const m = Math.floor(seconds / 60).toString().padStart(2, '0');
     const s = (seconds % 60).toString().padStart(2, '0');
     return `${m}:${s}`;
+  };
+
+  const handleToggleRecord = () => {
+    if (isRecording) {
+      const session = rec.stopRecording();
+      if (session) {
+        showAlert(
+          t('studio.recordingSavedTitle'),
+          t('studio.recordingSavedMsg', { dur: session.duration })
+        );
+      }
+    } else {
+      rec.startRecording('live_monitor', 'Live Monitor', '#58A6FF');
+    }
   };
 
   return (
@@ -62,6 +85,15 @@ export function LiveMonitor() {
           <Text style={styles.freqLabel}>Hz</Text>
         </View>
       </View>
+
+      {isRecording && rec.presetLabel ? (
+        <View style={[styles.sourceBadge, { borderColor: rec.presetColor || colors.accentPrimary }]}>
+          <View style={[styles.sourceBadgeDot, { backgroundColor: rec.presetColor || colors.accentPrimary }]} />
+          <Text style={[styles.sourceBadgeText, { color: rec.presetColor || colors.accentPrimary }]}>
+            {rec.presetLabel}
+          </Text>
+        </View>
+      ) : null}
 
       <View style={styles.levelSection}>
         <Text style={styles.levelLabel}>{t('studio.inputLevel')}</Text>
@@ -106,12 +138,7 @@ export function LiveMonitor() {
       <View style={styles.controls}>
         <Pressable
           style={[styles.recordButton, isRecording && styles.recordButtonActive]}
-          onPress={() => {
-            if (!isRecording) {
-              setTimer(0);
-            }
-            setIsRecording(!isRecording);
-          }}
+          onPress={handleToggleRecord}
         >
           <View style={[styles.recordIcon, isRecording && styles.recordIconActive]} />
         </Pressable>
@@ -199,6 +226,20 @@ const styles = StyleSheet.create({
   recDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.recording },
   recText: { color: colors.recording, fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
   timer: { color: colors.textPrimary, fontSize: 14, fontFamily: 'monospace', fontWeight: '600' },
+  sourceBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 4,
+    borderWidth: 1,
+    backgroundColor: 'rgba(0,0,0,0.2)',
+    marginBottom: spacing.sm,
+  },
+  sourceBadgeDot: { width: 6, height: 6, borderRadius: 3 },
+  sourceBadgeText: { fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
   spectrogram: {
     flexDirection: 'row', marginBottom: spacing.md, height: 140,
     backgroundColor: colors.background, borderRadius: borderRadius.sm, overflow: 'hidden',

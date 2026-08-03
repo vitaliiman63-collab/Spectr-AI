@@ -8,6 +8,11 @@ import { useSettings } from '@/hooks/useSettings';
 import { useAlert } from '@/template';
 import { useLanguage } from '@/hooks/useLanguage';
 import { SUPPORTED_LANGUAGES, Language } from '@/services/i18n';
+import { usePhotoAI } from '@/hooks/usePhotoAI';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useEffect as useEffectRN, useState as useStateRN } from 'react';
+
+const PHOTO_SENSITIVITY_KEY = '@spectrai_photo_sensitivity';
 
 const SAMPLE_RATES = [22050, 44100, 48000] as const;
 const EXPORT_FORMATS = ['mp3', 'wav'] as const;
@@ -18,6 +23,51 @@ export default function SettingsScreen() {
   const { settings, loaded, updateSetting, resetSettings } = useSettings();
   const { showAlert } = useAlert();
   const { t, language, setLanguage } = useLanguage();
+  const photoAI = usePhotoAI();
+  const [photoSensitivity, setPhotoSensitivity] = useStateRN(0.65);
+
+  useEffectRN(() => {
+    AsyncStorage.getItem(PHOTO_SENSITIVITY_KEY).then((v) => {
+      if (v) {
+        const n = parseFloat(v);
+        if (!isNaN(n)) setPhotoSensitivity(n);
+      }
+    }).catch(() => {});
+  }, []);
+
+  const updatePhotoSensitivity = (v: number) => {
+    setPhotoSensitivity(v);
+    AsyncStorage.setItem(PHOTO_SENSITIVITY_KEY, String(v)).catch(() => {});
+  };
+
+  const handleResetPhotoAI = () => {
+    showAlert(t('aiPhoto.resetTitle'), t('aiPhoto.resetMsg'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('common.ok'),
+        style: 'destructive',
+        onPress: () => {
+          photoAI.reset();
+          updatePhotoSensitivity(0.65);
+          showAlert(t('aiPhoto.resetDoneTitle'), t('aiPhoto.resetDoneMsg'));
+        },
+      },
+    ]);
+  };
+
+  const handleResetAudioAI = () => {
+    showAlert(t('aiAudio.resetTitle'), t('aiAudio.resetMsg'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('common.ok'),
+        style: 'destructive',
+        onPress: () => {
+          updateSetting('aiSensitivity', 0.65);
+          showAlert(t('aiAudio.resetDoneTitle'), t('aiAudio.resetDoneMsg'));
+        },
+      },
+    ]);
+  };
 
   const handleReset = () => {
     showAlert(t('settings.resetTitle'), t('settings.resetMsg'), [
@@ -307,6 +357,16 @@ export default function SettingsScreen() {
 
             <View style={styles.divider} />
 
+            <Pressable
+              style={({ pressed }) => [styles.resetModelBtn, pressed && { opacity: 0.7 }]}
+              onPress={handleResetAudioAI}
+            >
+              <MaterialIcons name="restart-alt" size={16} color="#F85149" />
+              <Text style={styles.resetModelBtnText}>{t('aiAudio.resetBtn')}</Text>
+            </Pressable>
+
+            <View style={styles.divider} />
+
             <View style={styles.modelInfoBlock}>
               <View style={styles.miRow}>
                 <MaterialIcons name="memory" size={12} color={colors.textMuted} />
@@ -372,18 +432,62 @@ export default function SettingsScreen() {
 
             <View style={styles.divider} />
 
-            <Pressable
-              style={({ pressed }) => [styles.linkRow, pressed && styles.rowPressed]}
-              onPress={() => router.push('/photo-library')}
-            >
-              <View style={styles.toggleInfo}>
-                <MaterialIcons name="photo-library" size={18} color="#A371F7" />
-                <View style={styles.toggleTexts}>
-                  <Text style={styles.toggleLabel}>{t('photoLib.title')}</Text>
-                  <Text style={styles.toggleDescription}>Обработанные снимки и наборы кадров</Text>
-                </View>
+            <View style={styles.settingBlock}>
+              <View style={styles.settingHeader}>
+                <MaterialIcons name="tune" size={16} color="#A371F7" />
+                <Text style={styles.settingLabel}>{t('aiPhoto.sensitivityLabel')}</Text>
+                <Text style={[styles.settingValueSmall, { color: '#A371F7' }]}>
+                  {(photoSensitivity * 100).toFixed(0)}%
+                </Text>
               </View>
-              <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
+              <View style={styles.photoSensRow}>
+                {[0.4, 0.5, 0.6, 0.7, 0.8, 0.9].map((v) => {
+                  const isActive = Math.abs(photoSensitivity - v) < 0.01;
+                  return (
+                    <Pressable
+                      key={v}
+                      style={[styles.photoSensChip, isActive && styles.photoSensChipActive]}
+                      onPress={() => updatePhotoSensitivity(v)}
+                    >
+                      <Text style={[styles.photoSensChipText, isActive && { color: colors.background }]}>
+                        {v.toFixed(1)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text style={styles.hintText}>{t('aiPhoto.sensitivityHint')}</Text>
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.settingBlock}>
+              <View style={styles.settingHeader}>
+                <MaterialIcons name="folder-shared" size={16} color="#A371F7" />
+                <Text style={styles.settingLabel}>{t('aiPhoto.trainingDataTitle')}</Text>
+              </View>
+              <View style={styles.trainingDataBox}>
+                <MaterialIcons
+                  name={photoAI.state.datasetCount > 0 ? 'check-circle' : 'info-outline'}
+                  size={14}
+                  color={photoAI.state.datasetCount > 0 ? colors.signalActive : colors.textMuted}
+                />
+                <Text style={styles.trainingDataText}>
+                  {photoAI.state.datasetCount > 0
+                    ? t('aiPhoto.trainingDataCount', { count: photoAI.state.datasetCount })
+                    : t('aiPhoto.trainingDataEmpty')}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.divider} />
+
+            <Pressable
+              style={({ pressed }) => [styles.resetModelBtn, pressed && { opacity: 0.7 }]}
+              onPress={handleResetPhotoAI}
+            >
+              <MaterialIcons name="restart-alt" size={16} color="#F85149" />
+              <Text style={styles.resetModelBtnText}>{t('aiPhoto.resetBtn')}</Text>
             </Pressable>
           </View>
         </View>
@@ -668,4 +772,27 @@ const styles = StyleSheet.create({
     borderRadius: 3, backgroundColor: colors.surfaceElevated,
   },
   guideTagText: { color: '#F0D030', fontSize: 8, fontWeight: '800', fontFamily: 'monospace' },
+  photoSensRow: { flexDirection: 'row', gap: 5, flexWrap: 'wrap' },
+  photoSensChip: {
+    flex: 1, minWidth: 42, paddingVertical: 8, paddingHorizontal: 4,
+    borderRadius: 4, backgroundColor: colors.surfaceElevated,
+    borderWidth: 1, borderColor: 'transparent', alignItems: 'center',
+  },
+  photoSensChipActive: { backgroundColor: '#A371F7', borderColor: '#A371F7' },
+  photoSensChipText: { color: colors.textPrimary, fontSize: 11, fontWeight: '700', fontFamily: 'monospace' },
+  trainingDataBox: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 10, paddingVertical: 8,
+    borderRadius: 4, backgroundColor: colors.surfaceElevated,
+    borderWidth: 1, borderColor: colors.surfaceBorder,
+  },
+  trainingDataText: { color: colors.textSecondary, fontSize: 11, fontFamily: 'monospace' },
+  resetModelBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: 6, marginHorizontal: spacing.md, marginVertical: 10,
+    paddingVertical: 10, borderRadius: 6,
+    backgroundColor: 'rgba(248,81,73,0.12)',
+    borderWidth: 1, borderColor: 'rgba(248,81,73,0.4)',
+  },
+  resetModelBtnText: { color: '#F85149', fontSize: 12, fontWeight: '700' },
 });
