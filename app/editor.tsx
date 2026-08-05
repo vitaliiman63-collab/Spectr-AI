@@ -69,6 +69,20 @@ export default function EditorScreen() {
   // Per-tab state persistence
   const tabState = useTabState(activeFileId);
 
+  const [selectedMarker, setSelectedMarker] = useState<string | null>(null);
+  const [undoStack, setUndoStack] = useState<string[]>([]);
+  const [redoStack, setRedoStack] = useState<string[]>([]);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [activeTab, setActiveTab] = useState<'ai' | 'effects'>('ai');
+  const [qrVisible, setQrVisible] = useState(false);
+  const [playheadTime, setPlayheadTime] = useState<number | null>(null);
+  const [eqVisible, setEqVisible] = useState(false);
+  const [levelsVisible, setLevelsVisible] = useState(false);
+  const [importedTitle, setImportedTitle] = useState<string | null>(null);
+  const [stateRestoredVisible, setStateRestoredVisible] = useState(false);
+  const [previewingId, setPreviewingId] = useState<string | null>(null);
+  const server = useServerOptional();
+
   const performAutosave = useCallback(() => {
     setOpenFiles((prev) => prev.map((f) => ({ ...f, isDirty: false })));
     // Persist current tab timeline state
@@ -84,20 +98,6 @@ export default function EditorScreen() {
     }
   }, [activeFileId, tabState, timeline, playheadTime]);
   const autosave = useAutosave(performAutosave, true);
-
-  const [selectedMarker, setSelectedMarker] = useState<string | null>(null);
-  const [undoStack, setUndoStack] = useState<string[]>([]);
-  const [redoStack, setRedoStack] = useState<string[]>([]);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [activeTab, setActiveTab] = useState<'ai' | 'effects'>('ai');
-  const [qrVisible, setQrVisible] = useState(false);
-  const [playheadTime, setPlayheadTime] = useState<number | null>(null);
-  const [eqVisible, setEqVisible] = useState(false);
-  const [levelsVisible, setLevelsVisible] = useState(false);
-  const [importedTitle, setImportedTitle] = useState<string | null>(null);
-  const [stateRestoredVisible, setStateRestoredVisible] = useState(false);
-  const [previewingId, setPreviewingId] = useState<string | null>(null);
-  const server = useServerOptional();
 
   const {
     regions,
