@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v7 · 27.12.2026';
+const GUIDE_VERSION = 'v8 · 27.12.2026';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -85,7 +85,7 @@ const GUIDE_RU: GuideSection[] = [
     color: '#3FB950',
     title: 'ЧАСТОТНЫЙ АНАЛИЗ',
     items: [
-      'Отдельный экран анализа частот: спектрограмма и диапазоны.',
+      'Отдельный экран анализа частот: сплошная кривая спектра, пиковые частоты и EQ-кривая поверх.',
       'Открывается из вкладки «Аудио».',
     ],
   },
@@ -191,7 +191,7 @@ const GUIDE_EN: GuideSection[] = [
     color: '#3FB950',
     title: 'FREQUENCY ANALYSIS',
     items: [
-      'A dedicated frequency-analysis screen: spectrogram and bands.',
+      'A dedicated frequency-analysis screen: a continuous spectrum curve, peak frequencies and an EQ curve on top.',
       'Opened from the Audio tab.',
     ],
   },
