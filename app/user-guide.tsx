@@ -1,0 +1,316 @@
+import React from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { MaterialIcons } from '@expo/vector-icons';
+import { colors, spacing, borderRadius } from '@/constants/theme';
+import { useLanguage } from '@/hooks/useLanguage';
+
+// Инструкция по применению обновляется при каждом изменении приложения.
+// GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
+const GUIDE_VERSION = 'v1 · 27.12.2026';
+
+interface GuideSection {
+  icon: keyof typeof MaterialIcons.glyphMap;
+  color: string;
+  title: string;
+  items: string[];
+}
+
+const GUIDE_RU: GuideSection[] = [
+  {
+    icon: 'rocket-launch',
+    color: '#58A6FF',
+    title: 'С ЧЕГО НАЧАТЬ (главный экран)',
+    items: [
+      '«Быстрый старт» — подсказки и готовые пресеты записи.',
+      '«Импорт медиа» — загрузить свой аудиофайл с телефона.',
+      '«Записать микрофон» — обычная запись голоса или окружения.',
+      '«Записать AUX» — запись с внешнего источника.',
+      'При первом запуске записи приложение попросит разрешение на микрофон — нужно разрешить.',
+    ],
+  },
+  {
+    icon: 'mic',
+    color: '#3FB950',
+    title: 'ЗАПИСЬ И ОСТАНОВКА',
+    items: [
+      'Во время записи на главном экране виден живой уровень сигнала — полоса двигается от звука.',
+      'Нажми «Стоп» — запись сохранится и появится в разделе «Аудио» → «Библиотека».',
+      'Если уровень не двигается — проверь, что микрофон не занят другим приложением.',
+    ],
+  },
+  {
+    icon: 'speed',
+    color: '#A371F7',
+    title: 'БЫСТРЫЙ СТАРТЕР (4 профиля)',
+    items: [
+      '«Охота на призраки» — сессия с фильтрами под слабые сигналы.',
+      '«Радио-сканер» — сессия для работы с эфиром.',
+      '«Научный» — контролируемая среда (розовый шум) для калиброванных замеров.',
+      '«Очистка голоса» — запись речи с последующей AI-обработкой.',
+      'Кнопка «Запустить сессию» реально включает запись микрофона с выбранным профилем.',
+      'Чтобы остановить: «Перейти в студию» → главный экран → «Стоп». Запись уйдёт в Библиотеку.',
+    ],
+  },
+  {
+    icon: 'folder-open',
+    color: '#58A6FF',
+    title: 'БИБЛИОТЕКА ЗАПИСЕЙ',
+    items: [
+      'Нажми на карточку — откроется редактор этой записи.',
+      'Иконка «стрелка» на карточке — экспорт сессии.',
+      'Иконка «корзина» на карточке — удалить эту запись. Приложение спросит подтверждение — случайное удаление невозможно.',
+      '«Выбрать» (вверху) — отметить несколько записей и удалить их одним действием.',
+      'Долгое нажатие на карточку тоже включает режим выбора.',
+    ],
+  },
+  {
+    icon: 'graphic-eq',
+    color: '#D29922',
+    title: 'РЕДАКТОР ЗВУКА',
+    items: [
+      '«Play» запускает воспроизведение. Если запись не открылась, сверху появится подсказка с кнопкой «Повторить».',
+      'Записи, сделанные в приложении, показывают реальную волну, а не демо.',
+      'Кнопки зума увеличивают и сдвигают таймлайн; выделение региона — свайпом по волне.',
+      'Вкладки «AI Очистка» и «Эффекты» — вырез, усиление, шумоподавление и другие обработки.',
+      'Экспорт — формат WAV или MP3 выбирается в Настройках.',
+    ],
+  },
+  {
+    icon: 'equalizer',
+    color: '#3FB950',
+    title: 'ЧАСТОТНЫЙ АНАЛИЗ',
+    items: [
+      'Отдельный экран анализа частот: спектрограмма и диапазоны.',
+      'Открывается из вкладки «Аудио».',
+    ],
+  },
+  {
+    icon: 'photo-camera',
+    color: '#F0D030',
+    title: 'ФОТО-AI',
+    items: [
+      'Загрузка фото и анализ на вкладке «Фото AI».',
+      'Результаты анализа сохраняются вместе с сессией.',
+    ],
+  },
+  {
+    icon: 'settings',
+    color: '#8B949E',
+    title: 'НАСТРОЙКИ',
+    items: [
+      'Язык: русский / английский.',
+      'Формат экспорта: WAV (без потерь) или MP3 (компактный).',
+      '«Сервер» — подключение к серверу на домашнем ПК (обмен моделями и обработка на компьютере).',
+      '«Обучение AI на ПК» — пошаговая инструкция: как обучить свою модель на компьютере.',
+      '«Инструкция по применению» — этот экран.',
+      '«О программе» — версия приложения.',
+    ],
+  },
+  {
+    icon: 'update',
+    color: '#58A6FF',
+    title: 'КАК ЭТА ИНСТРУКЦИЯ ОБНОВЛЯЕТСЯ',
+    items: [
+      'Инструкция обновляется вместе с приложением: после каждого изменения экранов и кнопок версия в шапке меняется.',
+      'Если описание не совпадает с приложением — значит, у тебя установлена старая сборка: обнови приложение.',
+      'Самая свежая инструкция всегда в последней версии.',
+    ],
+  },
+];
+
+const GUIDE_EN: GuideSection[] = [
+  {
+    icon: 'rocket-launch',
+    color: '#58A6FF',
+    title: 'GETTING STARTED (Home tab)',
+    items: [
+      'Quick Start — hints and ready-made recording presets.',
+      'Import Media — load your own audio file from the phone.',
+      'Record Microphone — record your voice or surroundings.',
+      'Record AUX — record from an external source.',
+      'On the first recording the app asks for microphone permission — allow it.',
+    ],
+  },
+  {
+    icon: 'mic',
+    color: '#3FB950',
+    title: 'RECORDING AND STOP',
+    items: [
+      'While recording, the Home tab shows a live signal level — the bar moves with sound.',
+      'Press Stop — the recording is saved and appears in Audio → Library.',
+      'If the level does not move, check that the microphone is not used by another app.',
+    ],
+  },
+  {
+    icon: 'speed',
+    color: '#A371F7',
+    title: 'QUICK STARTER (4 presets)',
+    items: [
+      'Ghost Hunt — a session tuned for weak signals.',
+      'Radio Scan — a session for radio-ether work.',
+      'Scientific — controlled environment (pink noise) for calibrated measurements.',
+      'Voice Clean — speech recording with AI processing afterwards.',
+      'The Launch Session button really starts microphone recording with the chosen profile.',
+      'To stop: Go to Studio → Home tab → Stop. The recording goes to the Library.',
+    ],
+  },
+  {
+    icon: 'folder-open',
+    color: '#58A6FF',
+    title: 'RECORD LIBRARY',
+    items: [
+      'Tap a card to open that recording in the editor.',
+      'The share icon on a card exports the session.',
+      'The trash icon on a card deletes that recording. The app asks for confirmation — accidental deletion is impossible.',
+      'Select (top) — mark several recordings and delete them in one action.',
+      'Long-press on a card also enables selection mode.',
+    ],
+  },
+  {
+    icon: 'graphic-eq',
+    color: '#D29922',
+    title: 'AUDIO EDITOR',
+    items: [
+      'Play starts playback. If a recording fails to open, a hint with a Retry button appears on top.',
+      'Recordings made in the app show the real waveform, not a demo.',
+      'Zoom buttons enlarge and shift the timeline; drag across the wave to select a region.',
+      'The AI Clean and Effects tabs — cut, amplify, denoise and other processing.',
+      'Export — WAV or MP3 format is chosen in Settings.',
+    ],
+  },
+  {
+    icon: 'equalizer',
+    color: '#3FB950',
+    title: 'FREQUENCY ANALYSIS',
+    items: [
+      'A dedicated frequency-analysis screen: spectrogram and bands.',
+      'Opened from the Audio tab.',
+    ],
+  },
+  {
+    icon: 'photo-camera',
+    color: '#F0D030',
+    title: 'PHOTO AI',
+    items: [
+      'Load photos and analyze them on the Photo AI tab.',
+      'Analysis results are saved together with the session.',
+    ],
+  },
+  {
+    icon: 'settings',
+    color: '#8B949E',
+    title: 'SETTINGS',
+    items: [
+      'Language: Russian / English.',
+      'Export format: WAV (lossless) or MP3 (compact).',
+      'Server — connect to the server on your home PC (model exchange and PC-side processing).',
+      'AI Training on PC — step-by-step guide for training your own model on a computer.',
+      'User Guide — this screen.',
+      'About — app version.',
+    ],
+  },
+  {
+    icon: 'update',
+    color: '#58A6FF',
+    title: 'HOW THIS GUIDE IS UPDATED',
+    items: [
+      'The guide is updated together with the app: after every change to screens and buttons the version in the header changes.',
+      'If the description does not match the app, you have an older build — update the app.',
+      'The freshest guide is always in the latest version.',
+    ],
+  },
+];
+
+export default function UserGuideScreen() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { language } = useLanguage();
+  const isRu = language !== 'en';
+  const sections = isRu ? GUIDE_RU : GUIDE_EN;
+  const headerTitle = isRu ? 'Инструкция по применению' : 'User Guide';
+  const headerSubtitle = isRu ? 'SpectrAI — подробный справочник' : 'SpectrAI — detailed reference';
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      <View style={styles.header}>
+        <PressableWrapper onBack={router.back} />
+        <View style={styles.headerCenter}>
+          <Text style={styles.headerTitle}>{headerTitle}</Text>
+          <Text style={styles.headerSubtitle}>{headerSubtitle}</Text>
+        </View>
+        <View style={styles.versionBadge}>
+          <Text style={styles.versionText}>{GUIDE_VERSION}</Text>
+        </View>
+      </View>
+
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {sections.map((section, idx) => (
+          <View key={idx} style={styles.card}>
+            <View style={styles.cardHeader}>
+              <View style={[styles.iconCircle, { backgroundColor: `${section.color}18` }]}>
+                <MaterialIcons name={section.icon} size={20} color={section.color} />
+              </View>
+              <Text style={[styles.cardTitle, { color: section.color }]}>{section.title}</Text>
+            </View>
+            {section.items.map((item, i) => (
+              <View key={i} style={styles.itemRow}>
+                <View style={[styles.bullet, { backgroundColor: section.color }]} />
+                <Text style={styles.itemText}>{item}</Text>
+              </View>
+            ))}
+          </View>
+        ))}
+
+        <View style={styles.footerSpace} />
+      </ScrollView>
+    </View>
+  );
+}
+
+function PressableWrapper({ onBack }: { onBack: () => void }) {
+  return (
+    <Pressable onPress={onBack} hitSlop={12} style={styles.backBtn}>
+      <MaterialIcons name="arrow-back" size={22} color={colors.textPrimary} />
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background },
+  header: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
+    paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 4,
+    borderBottomWidth: 1, borderBottomColor: colors.surfaceBorder,
+  },
+  backBtn: { padding: 4 },
+  headerCenter: { flex: 1 },
+  headerTitle: { color: colors.textPrimary, fontSize: 18, fontWeight: '700' },
+  headerSubtitle: { color: colors.textSecondary, fontSize: 11, marginTop: 1 },
+  versionBadge: {
+    paddingHorizontal: 8, paddingVertical: 3,
+    borderRadius: 10, backgroundColor: colors.surfaceElevated,
+    borderWidth: 1, borderColor: colors.surfaceBorder,
+  },
+  versionText: { color: colors.accentPrimary, fontSize: 9, fontWeight: '700', fontFamily: 'monospace' },
+  scroll: { flex: 1 },
+  scrollContent: { padding: spacing.md, gap: spacing.md },
+  card: {
+    backgroundColor: colors.surface, borderRadius: borderRadius.lg,
+    padding: spacing.md, borderWidth: 1, borderColor: colors.surfaceBorder, gap: spacing.sm,
+  },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm + 4 },
+  iconCircle: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  cardTitle: { flex: 1, fontSize: 13, fontWeight: '800', letterSpacing: 0.5 },
+  itemRow: { flexDirection: 'row', gap: spacing.sm + 2, alignItems: 'flex-start' },
+  bullet: {
+    width: 6, height: 6, borderRadius: 3, marginTop: 6, opacity: 0.8,
+  },
+  itemText: { color: colors.textSecondary, fontSize: 13, lineHeight: 20, flex: 1 },
+  footerSpace: { height: spacing.xl },
+});
