@@ -642,6 +642,12 @@ const ru: TranslationDict = {
     presetLan: 'Локальная сеть',
     presetTailscale: 'Tailscale VPN',
   },
+  userGuide: {
+    title: 'Инструкция по применению',
+    subtitle: 'Как пользоваться приложением: экраны, кнопки, удаление записей',
+    updated: 'Обновлено: 27.12.2026',
+  },
+
   aiGuide: {
     title: 'Обучение AI на ПК',
     subtitle: 'Полная инструкция: сервер, обучение, деплой',
