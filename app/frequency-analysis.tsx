@@ -3,9 +3,16 @@ import { View, Text, ScrollView, Pressable, StyleSheet, Switch, PanResponder } f
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
+import { Svg, Path, Line, Circle, Text as SvgText } from 'react-native-svg';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useAlert } from '@/template';
+
+// ---- Экран «Анализ» (этап 3 редизайна) ----
+// Вместо 200 View-кубиков — сплошная кривая спектра (SVG Path с заливкой),
+// честная логарифмическая ось частот 20 Гц…20 кГц и EQ-кривая поверх,
+// тоже нарисованная в SVG. Данные — демо-генератор, как и раньше (реальный FFT
+// по файлу появится позже); чтобы кривая не «мигала», соседние кадры сглаживаются.
 
 interface FftPeak {
   freq: number;
@@ -20,6 +27,14 @@ type FftResolution = (typeof RESOLUTIONS)[number];
 const SAMPLE_RATE = 44100;
 const MIN_FREQ = 20;
 const MAX_FREQ = 20000;
+const DB_MIN = -80;
+const DB_MAX = 0;
+const COLS = 120; // столбцов кривой по оси X
+
+const PAD_L = 30;
+const PAD_R = 10;
+const PAD_T = 8;
+const PAD_B = 14;
 
 function generateSimulatedFft(size: number): number[] {
   const bins: number[] = [];
@@ -29,11 +44,8 @@ function generateSimulatedFft(size: number): number[] {
       bins.push(-80);
       continue;
     }
-    // Simulate speech-like spectrum with peaks
     let db = -60;
-    // Base spectrum shape (pink noise-like)
     db += 10 - Math.log10(Math.max(50, freq) / 100) * 12;
-    // Add peaks at typical voice fundamentals + harmonics
     const peakFreqs = [180, 350, 720, 1250, 2400, 3800, 5500];
     peakFreqs.forEach((pf, idx) => {
       const dist = Math.abs(freq - pf);
@@ -41,16 +53,14 @@ function generateSimulatedFft(size: number): number[] {
         db += (25 - idx * 3) * (1 - dist / 80);
       }
     });
-    // Add noise
     db += (Math.random() - 0.5) * 6;
-    // Roll off high frequencies
     if (freq > 8000) db -= (freq - 8000) / 500;
     bins.push(Math.max(-80, Math.min(0, db)));
   }
   return bins;
 }
 
-function detectPeaks(bins: number[], size: number): FftPeak[] {
+function detectPeaks(bins: number[]): FftPeak[] {
   const peaks: FftPeak[] = [];
   const threshold = -30;
   const neighborhood = 8;
@@ -72,10 +82,43 @@ function detectPeaks(bins: number[], size: number): FftPeak[] {
   return peaks.sort((a, b) => b.db - a.db).slice(0, 8);
 }
 
+// Логарифмическое преобразование частоты в долю ширины (0..1)
+const LOG_MIN = Math.log10(MIN_FREQ);
+const LOG_MAX = Math.log10(MAX_FREQ);
+const freqToNorm = (f: number) => (Math.log10(Math.max(MIN_FREQ, f)) - LOG_MIN) / (LOG_MAX - LOG_MIN);
+
+// Гладкая кривая через точки (Catmull-Rom → Безье)
+function smoothPath(pts: Array<[number, number]>, tension = 0.35): string {
+  if (pts.length === 0) return '';
+  if (pts.length === 1) return `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  if (pts.length === 2) return `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)} L ${pts[1][0].toFixed(1)} ${pts[1][1].toFixed(1)}`;
+  let d = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const c1x = p1[0] + (p2[0] - p0[0]) * tension * 0.5;
+    const c1y = p1[1] + (p2[1] - p0[1]) * tension * 0.5;
+    const c2x = p2[0] - (p3[0] - p1[0]) * tension * 0.5;
+    const c2y = p2[1] - (p3[1] - p1[1]) * tension * 0.5;
+    d += ` C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+
+const dbToY = (db: number, plotH: number) => ((DB_MAX - db) / (DB_MAX - DB_MIN)) * plotH;
+const gainToY = (gain: number, plotH: number) => plotH * 0.5 - (gain / 18) * plotH * 0.36;
+
 const formatFreq = (f: number, t: (key: string) => string) => {
   if (f >= 1000) return `${(f / 1000).toFixed(f >= 10000 ? 0 : 2)} ${t('fft.khzUnit')}`;
   return `${Math.round(f)} ${t('fft.hzUnit')}`;
 };
+
+const FREQ_TICKS: Array<[number, string]> = [
+  [50, '50'], [100, '100'], [200, '200'], [500, '500'],
+  [1000, '1k'], [2000, '2k'], [5000, '5k'], [10000, '10k'], [20000, '20k'],
+];
 
 export default function FrequencyAnalysis() {
   const insets = useSafeAreaInsets();
@@ -100,8 +143,27 @@ export default function FrequencyAnalysis() {
   ]);
   const [spectrumLayout, setSpectrumLayout] = useState({ width: 320, height: 220 });
 
-  const fftData = useMemo(() => generateSimulatedFft(resolution), [resolution, refreshTick]);
-  const peaks = useMemo(() => detectPeaks(fftData, resolution), [fftData, resolution]);
+  // Сглаженные бины: чтобы кривая дышала плавно, а не перегенерировалась случайно
+  const smoothBinsRef = useRef<number[]>([]);
+  const binsVersionRef = useRef(0);
+
+  const refreshBins = () => {
+    const target = generateSimulatedFft(resolution);
+    const prev = smoothBinsRef.current;
+    if (prev.length !== target.length) {
+      smoothBinsRef.current = target;
+    } else {
+      for (let i = 0; i < target.length; i++) {
+        prev[i] = prev[i] * 0.62 + target[i] * 0.38;
+      }
+    }
+    binsVersionRef.current += 1;
+  };
+
+  useEffect(() => {
+    refreshBins();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resolution]);
 
   useEffect(() => {
     if (!autoRefresh) return;
@@ -110,10 +172,15 @@ export default function FrequencyAnalysis() {
       const delta = now - lastRefreshRef.current;
       lastRefreshRef.current = now;
       setFps(Math.round(1000 / Math.max(1, delta)));
+      refreshBins();
       setRefreshTick((v) => v + 1);
     }, 100);
     return () => clearInterval(interval);
-  }, [autoRefresh]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoRefresh, resolution]);
+
+  const bins = smoothBinsRef.current;
+  const peaks = useMemo(() => (bins.length ? detectPeaks(bins) : []), [bins, refreshTick, resolution]);
 
   const handleSendToEq = () => {
     if (peaks.length === 0) {
@@ -139,11 +206,49 @@ export default function FrequencyAnalysis() {
     setTimeout(() => router.back(), 900);
   };
 
-  const displayBins = fftData.slice(0, Math.min(fftData.length, 200));
-  const maxDb = 0;
-  const minDb = -80;
+  const plotW = Math.max(60, spectrumLayout.width - PAD_L - PAD_R);
+  const plotH = Math.max(60, spectrumLayout.height - PAD_T - PAD_B);
+  const plotX = (norm: number) => PAD_L + norm * plotW;
+  const colW = plotW / COLS;
 
-  const freqGridPositions = [50, 100, 500, 1000, 5000, 10000, 20000];
+  // Сплошная кривая: максимальный дБ в каждом лог-столбце
+  const curvePts = useMemo(() => {
+    if (!bins.length || plotW <= 0) return [] as Array<[number, number]>;
+    const colMax = new Array<number>(COLS).fill(DB_MIN);
+    const nb = bins.length;
+    for (let i = 0; i < nb; i++) {
+      const freq = (i / nb) * (SAMPLE_RATE / 2);
+      if (freq < MIN_FREQ || freq > MAX_FREQ) continue;
+      const col = Math.min(COLS - 1, Math.max(0, Math.floor(freqToNorm(freq) * COLS)));
+      if (bins[i] > colMax[col]) colMax[col] = bins[i];
+    }
+    const pts: Array<[number, number]> = [];
+    for (let c = 0; c < COLS; c++) {
+      if (colMax[c] <= DB_MIN + 0.5) continue;
+      const x = plotX((c + 0.5) / COLS);
+      const y = PAD_T + dbToY(colMax[c], plotH);
+      pts.push([x, Math.max(PAD_T, y)]);
+    }
+    return pts;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bins, plotW, plotH, refreshTick, resolution]);
+
+  const spectrumD = useMemo(() => smoothPath(curvePts), [curvePts]);
+  const areaD = useMemo(() => {
+    if (curvePts.length < 2) return '';
+    const bottom = PAD_T + plotH;
+    const first = curvePts[0];
+    const last = curvePts[curvePts.length - 1];
+    return `${smoothPath(curvePts)} L ${last[0].toFixed(1)} ${bottom.toFixed(1)} L ${first[0].toFixed(1)} ${bottom.toFixed(1)} Z`;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [curvePts, plotH]);
+
+  const eqPts = eqCurve.map((pt, i) => [
+    plotX(freqToNorm(pt.freq)),
+    PAD_T + gainToY(pt.gain, plotH),
+    i,
+  ] as [number, number, number]);
+  const eqPathD = smoothPath(eqPts.map((p) => [p[0], p[1]] as [number, number]));
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -227,7 +332,15 @@ export default function FrequencyAnalysis() {
           <View style={styles.fpsBadge}>
             <Text style={styles.fpsBadgeText}>{t('fft.fpsLabel', { fps: autoRefresh ? fps : 0 })}</Text>
           </View>
-          <Pressable style={styles.refreshBtn} onPress={() => setRefreshTick((v) => v + 1)}>
+          <Pressable
+            style={styles.refreshBtn}
+            onPress={() => {
+              const target = generateSimulatedFft(resolution);
+              smoothBinsRef.current = target;
+              binsVersionRef.current += 1;
+              setRefreshTick((v) => v + 1);
+            }}
+          >
             <MaterialIcons name="refresh" size={14} color={colors.accentPrimary} />
             <Text style={styles.refreshBtnText}>{t('fft.refreshBtn')}</Text>
           </Pressable>
@@ -267,128 +380,80 @@ export default function FrequencyAnalysis() {
             setSpectrumLayout({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })
           }
         >
-          {/* dB grid */}
-          {[-60, -40, -20, 0].map((db) => {
-            const y = ((maxDb - db) / (maxDb - minDb)) * 100;
-            return (
-              <View key={`db-${db}`} style={[styles.dbGridLine, { top: `${y}%` }]}>
-                <Text style={styles.dbGridLabel}>{db}</Text>
-              </View>
-            );
-          })}
-          {/* Spectrum bars */}
-          <View style={styles.spectrumBars}>
-            {displayBins.map((db, idx) => {
-              const heightPct = ((db - minDb) / (maxDb - minDb)) * 100;
-              const isNearPeak = peaks.some((p) => Math.abs(p.bin - idx) < 3);
+          <Svg width={spectrumLayout.width} height={spectrumLayout.height}>
+            {/* dB grid */}
+            {[0, -20, -40, -60].map((db) => {
+              const y = PAD_T + dbToY(db, plotH);
               return (
-                <View
-                  key={`bar-${idx}`}
-                  style={{
-                    flex: 1,
-                    height: `${Math.max(1, heightPct)}%`,
-                    backgroundColor: isNearPeak ? '#F0D030' : '#40E0D0',
-                    marginHorizontal: 0.5,
-                    borderRadius: 1,
-                  }}
-                />
+                <React.Fragment key={`db-${db}`}>
+                  <Line x1={PAD_L} y1={y} x2={spectrumLayout.width - PAD_R} y2={y}
+                    stroke="#FFFFFF" strokeWidth={1} opacity={0.08} />
+                  <SvgText x={3} y={Math.min(spectrumLayout.height - 2, y + 3)} fill="rgba(255,255,255,0.45)" fontSize={8} fontFamily="monospace">{String(db)}</SvgText>
+                </React.Fragment>
               );
             })}
-          </View>
-          {/* EQ curve overlay */}
-          {showEqOverlay ? (
-            <>
-              {eqCurve.map((pt, i) => {
-                if (i === 0) return null;
-                const prev = eqCurve[i - 1];
-                const logMin = Math.log10(20);
-                const logMax = Math.log10(20000);
-                const x1 = ((Math.log10(prev.freq) - logMin) / (logMax - logMin)) * 100;
-                const x2 = ((Math.log10(pt.freq) - logMin) / (logMax - logMin)) * 100;
-                const y1 = 50 - (prev.gain / 20) * 40;
-                const y2 = 50 - (pt.gain / 20) * 40;
-                const dx = x2 - x1;
-                const dy = y2 - y1;
-                return (
-                  <View
-                    key={`eq-line-${i}`}
-                    pointerEvents="none"
-                    style={{
-                      position: 'absolute',
-                      left: `${x1}%`,
-                      top: `${y1}%`,
-                      width: `${Math.abs(dx)}%`,
-                      height: 2,
-                      backgroundColor: '#F0D030',
-                      transform: [
-                        { translateY: -1 },
-                        { rotate: `${Math.atan2(dy, dx) * (180 / Math.PI)}deg` },
-                      ],
-                      transformOrigin: '0 50%',
-                      opacity: 0.85,
-                    }}
-                  />
-                );
-              })}
-              {eqCurve.map((pt, i) => {
-                const logMin = Math.log10(20);
-                const logMax = Math.log10(20000);
-                const xPct = ((Math.log10(pt.freq) - logMin) / (logMax - logMin)) * 100;
-                const yPct = 50 - (pt.gain / 20) * 40;
-                return (
-                  <EqCurvePoint
-                    key={`eq-pt-${i}`}
-                    xPct={xPct}
-                    yPct={yPct}
-                    layout={spectrumLayout}
-                    onDrag={(dyPx) => {
-                      const gainDelta = -(dyPx / spectrumLayout.height) * 40;
-                      setEqCurve((prev) =>
-                        prev.map((p, idx) =>
-                          idx === i
-                            ? { ...p, gain: Math.max(-18, Math.min(18, p.gain + gainDelta)) }
-                            : p
-                        )
-                      );
-                    }}
-                  />
-                );
-              })}
-            </>
-          ) : null}
-          {/* Peak markers */}
-          {peaks.map((peak, idx) => {
-            const relBin = Math.min(peak.bin, displayBins.length - 1);
-            const xPct = (relBin / displayBins.length) * 100;
-            const yPct = ((maxDb - peak.db) / (maxDb - minDb)) * 100;
-            return (
-              <View
-                key={`peak-${idx}`}
-                pointerEvents="none"
-                style={{
-                  position: 'absolute',
-                  left: `${xPct}%`,
-                  top: `${yPct}%`,
-                  marginLeft: -6,
-                  marginTop: -12,
-                }}
-              >
-                <View style={styles.peakMarker}>
-                  <Text style={styles.peakMarkerText}>{idx + 1}</Text>
-                </View>
-              </View>
-            );
-          })}
+            {/* Частотная сетка */}
+            {FREQ_TICKS.map(([f]) => {
+              if (f === 50 || f === 20000) return null;
+              const x = plotX(freqToNorm(f));
+              return (
+                <Line key={`f-${f}`} x1={x} y1={PAD_T} x2={x} y2={PAD_T + plotH}
+                  stroke="#FFFFFF" strokeWidth={1} opacity={0.05} />
+              );
+            })}
+            {/* Сплошной спектр: заливка + кривая */}
+            {areaD ? <Path d={areaD} fill="rgba(64,224,208,0.10)" stroke="none" /> : null}
+            {spectrumD ? <Path d={spectrumD} stroke="#40E0D0" strokeWidth={2} fill="none" /> : null}
+            {/* EQ-кривая поверх */}
+            {showEqOverlay && eqPts.length > 1 ? (
+              <Path d={eqPathD} stroke="#F0D030" strokeWidth={2} fill="none" opacity={0.9} />
+            ) : null}
+            {/* Точки EQ-кривой (визуально; перетаскивание — во View-ручках) */}
+            {showEqOverlay
+              ? eqPts.map((p, i) => (
+                  <Circle key={`eqc-${i}`} cx={p[0]} cy={p[1]} r={5} fill="#F0D030" stroke="#000000" strokeWidth={2} />
+                ))
+              : null}
+            {/* Пиковые маркеры */}
+            {peaks.map((peak, idx) => {
+              const x = plotX(freqToNorm(Math.min(MAX_FREQ, Math.max(MIN_FREQ, peak.freq))));
+              const y = PAD_T + dbToY(peak.db, plotH);
+              return (
+                <Circle key={`pk-${idx}`} cx={x} cy={Math.max(PAD_T, y - 10)} r={4.5} fill="#F0D030" stroke="#000000" strokeWidth={1.5} />
+              );
+            })}
+          </Svg>
+          {/* Перетаскиваемые ручки EQ-кривой */}
+          {showEqOverlay
+            ? eqPts.map((p, i) => (
+                <EqCurvePoint
+                  key={`eq-pt-${i}`}
+                  x={p[0]}
+                  y={p[1]}
+                  plotH={plotH}
+                  onDrag={(dyPx) => {
+                    const gainDelta = -(dyPx / plotH) * 40;
+                    setEqCurve((prev) =>
+                      prev.map((pt, idx) =>
+                        idx === i
+                          ? { ...pt, gain: Math.max(-18, Math.min(18, pt.gain + gainDelta)) }
+                          : pt
+                      )
+                    );
+                  }}
+                />
+              ))
+            : null}
         </View>
         <View style={styles.freqLabelsRow}>
-          {freqGridPositions.map((f, i) => {
-            const xPct = (i / (freqGridPositions.length - 1)) * 100;
-            return (
-              <Text key={f} style={[styles.freqGridLabel, { left: `${xPct}%` }]}>
-                {f >= 1000 ? `${f / 1000}k` : f}
-              </Text>
-            );
-          })}
+          {FREQ_TICKS.map(([f, label]) => (
+            <Text
+              key={f}
+              style={[styles.freqGridLabel, { left: `${(plotX(freqToNorm(f)) / Math.max(1, spectrumLayout.width)) * 100}%` }]}
+            >
+              {label}
+            </Text>
+          ))}
         </View>
 
         {/* Peaks list */}
@@ -424,17 +489,19 @@ export default function FrequencyAnalysis() {
 }
 
 function EqCurvePoint({
-  xPct,
-  yPct,
-  layout,
+  x,
+  y,
+  plotH,
   onDrag,
 }: {
-  xPct: number;
-  yPct: number;
-  layout: { width: number; height: number };
+  x: number;
+  y: number;
+  plotH: number;
   onDrag: (dyPx: number) => void;
 }) {
   const lastY = useRef(0);
+  const onDragRef = useRef(onDrag);
+  onDragRef.current = onDrag;
   const responder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
@@ -445,7 +512,7 @@ function EqCurvePoint({
       onPanResponderMove: (_, gs) => {
         const delta = gs.dy - lastY.current;
         lastY.current = gs.dy;
-        onDrag(delta);
+        onDragRef.current(delta);
       },
     })
   ).current;
@@ -454,16 +521,12 @@ function EqCurvePoint({
       {...responder.panHandlers}
       style={{
         position: 'absolute',
-        left: `${xPct}%`,
-        top: `${yPct}%`,
-        width: 18,
-        height: 18,
-        marginLeft: -9,
-        marginTop: -9,
-        borderRadius: 3,
-        backgroundColor: '#F0D030',
-        borderWidth: 2,
-        borderColor: '#000',
+        left: x - 12,
+        top: y - 12,
+        width: 24,
+        height: 24,
+        borderRadius: 12,
+        backgroundColor: 'transparent',
       }}
     />
   );
@@ -558,47 +621,14 @@ const styles = StyleSheet.create({
   sectionLabel: { color: colors.textSecondary, fontSize: 11, fontWeight: '700', letterSpacing: 1.2 },
   spectrumSubLabel: { color: colors.accentPrimary, fontSize: 10, fontFamily: 'monospace', fontWeight: '600' },
   spectrumContainer: {
-    height: 220,
+    height: 240,
     backgroundColor: '#0A1420',
     borderRadius: borderRadius.sm,
     borderWidth: 1,
     borderColor: colors.surfaceBorder,
     overflow: 'hidden',
     position: 'relative',
-    padding: 8,
   },
-  dbGridLine: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    height: 1,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-  },
-  dbGridLabel: {
-    position: 'absolute',
-    left: 4,
-    top: -8,
-    color: 'rgba(255,255,255,0.4)',
-    fontSize: 8,
-    fontFamily: 'monospace',
-  },
-  spectrumBars: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    height: '100%',
-  },
-  peakMarker: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: '#F0D030',
-    borderWidth: 1.5,
-    borderColor: '#000',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  peakMarkerText: { color: '#000', fontSize: 8, fontWeight: '800', fontFamily: 'monospace' },
   freqLabelsRow: { height: 14, position: 'relative' },
   freqGridLabel: {
     position: 'absolute',
