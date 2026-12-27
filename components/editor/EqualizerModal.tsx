@@ -756,6 +756,10 @@ export function EqualizerModal({ visible, onClose, onApply, initialBands }: Prop
 
 function BandPoint({ x, y, color, onDrag }: { x: number; y: number; color?: string; onDrag: (dy: number) => void }) {
   const lastY = useRef(0);
+  // PanResponder создаётся один раз, поэтому колбэк держим в ref — иначе он запоминает
+  // стартовое gain=0 и ручка «дёргается», возвращаясь к нулю.
+  const onDragRef = useRef(onDrag);
+  onDragRef.current = onDrag;
   const responder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
@@ -766,7 +770,7 @@ function BandPoint({ x, y, color, onDrag }: { x: number; y: number; color?: stri
       onPanResponderMove: (_, gs) => {
         const delta = gs.dy - lastY.current;
         lastY.current = gs.dy;
-        onDrag(delta);
+        onDragRef.current(delta);
       },
     })
   ).current;
@@ -794,20 +798,28 @@ function VerticalBandSlider({
   fixedWidth?: number;
 }) {
   const lastY = useRef(0);
+  // PanResponder создаётся один раз: актуальные gain/onChange/disabled держим в ref,
+  // иначе замыкание запоминает стартовый gain=0 и ползунок «дёргается» у нулевой точки.
+  const gainRef = useRef(gain);
+  gainRef.current = gain;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const disabledRef = useRef(disabled);
+  disabledRef.current = !!disabled;
 
   const responder = useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => !disabled,
-      onMoveShouldSetPanResponder: () => !disabled,
+      onStartShouldSetPanResponder: () => !disabledRef.current,
+      onMoveShouldSetPanResponder: () => !disabledRef.current,
       onPanResponderGrant: () => {
         lastY.current = 0;
       },
       onPanResponderMove: (_, gs) => {
-        if (disabled) return;
+        if (disabledRef.current) return;
         const delta = gs.dy - lastY.current;
         lastY.current = gs.dy;
         const dbDelta = -(delta / V_TRACK_H) * 60;
-        onChange(Math.max(-40, Math.min(20, gain + dbDelta)));
+        onChangeRef.current(Math.max(-40, Math.min(20, gainRef.current + dbDelta)));
       },
     })
   ).current;
