@@ -9,7 +9,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 const APP_VERSION = '1.0.0';
 // Почта обратной связи: заменяется на личную почту владельца (одна строка).
-const FEEDBACK_EMAIL = 'feedback@spectrai.app';
+const FEEDBACK_EMAIL = 'vitaliiman@mail.ru';
 const BUILD_NUMBER = '2026.05.30.001';
 
 export default function AboutScreen() {
