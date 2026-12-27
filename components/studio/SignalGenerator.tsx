@@ -75,7 +75,7 @@ export function SignalGenerator() {
     const nextPlaying = !isPlaying;
     setIsPlaying(nextPlaying);
     if (nextPlaying) {
-      const noiseLabel = activeType.charAt(0).toUpperCase() + activeType.slice(1) + ' Signal';
+      const noiseLabel = getNoiseLabel(activeType);
       if (!rec.isRecording) {
         rec.startRecording(`signal_gen:${activeType}`, noiseLabel, colors.signalActive);
       }
