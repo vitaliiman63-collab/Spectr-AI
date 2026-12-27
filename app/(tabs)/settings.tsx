@@ -513,6 +513,33 @@ export default function SettingsScreen() {
             </View>
             <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
           </Pressable>
+          <Pressable
+            style={({ pressed }) => [
+              styles.guideCard,
+              { borderColor: 'rgba(88,166,255,0.35)', marginTop: spacing.sm },
+              pressed && styles.rowPressed,
+            ]}
+            onPress={() => router.push('/user-guide')}
+          >
+            <View
+              style={[
+                styles.guideIcon,
+                { backgroundColor: 'rgba(88,166,255,0.15)', borderColor: 'rgba(88,166,255,0.35)' },
+              ]}
+            >
+              <MaterialIcons name="menu-book" size={20} color="#58A6FF" />
+            </View>
+            <View style={styles.guideContent}>
+              <Text style={styles.guideTitle}>{t('userGuide.title')}</Text>
+              <Text style={styles.guideDesc}>{t('userGuide.subtitle')}</Text>
+              <View style={styles.guideTags}>
+                <View style={styles.guideTag}>
+                  <Text style={styles.guideTagText}>APP GUIDE</Text>
+                </View>
+              </View>
+            </View>
+            <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
+          </Pressable>
         </View>
 
         {/* Export */}
