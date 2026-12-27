@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet, Dimensions } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet, Dimensions, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -14,6 +14,15 @@ import { useLanguage } from '@/hooks/useLanguage';
 import { useAlert } from '@/template';
 import { useAudioRecorder } from '@/hooks/useAudioRecorder';
 import { useRecordingSessions } from '@/hooks/useRecordingSessions';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  autoCheckUpdate,
+  openUpdateApk,
+  readStoredUpdate,
+  type UpdateInfo,
+} from '@/services/updater';
+
+const UPDATE_PROMPTED_KEY = '@spectrai_update_prompted_build';
 
 export default function StudioScreen() {
   const insets = useSafeAreaInsets();
@@ -45,6 +54,52 @@ export default function StudioScreen() {
     }, 250);
     return () => clearInterval(timer);
   }, [recordStartTime]);
+
+  // Автообновление: тихая проверка раз в сутки, алерт при новой сборке
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        if (Platform.OS === 'web') return;
+        const stored = await readStoredUpdate();
+        let info: UpdateInfo | null = null;
+        if (
+          stored &&
+          stored.result.status === 'available' &&
+          Date.now() - stored.checkedAt < 24 * 60 * 60 * 1000
+        ) {
+          info = stored.result;
+        } else {
+          const res = await autoCheckUpdate(24 * 60 * 60 * 1000);
+          info = res;
+        }
+        if (cancelled || !info || info.status !== 'available' || !info.apkUrl) return;
+        const prompted = await AsyncStorage.getItem(UPDATE_PROMPTED_KEY);
+        if (prompted === String(info.latestBuild)) return;
+        await AsyncStorage.setItem(UPDATE_PROMPTED_KEY, String(info.latestBuild)).catch(() => {});
+        if (cancelled) return;
+        showAlert(
+          t('update.startPromptTitle'),
+          t('update.startPromptMsg', {
+            new: info.latestBuild ?? 0,
+            current: info.installedBuild ?? 0,
+          }),
+          [
+            { text: t('update.startPromptLater'), style: 'cancel' },
+            {
+              text: t('update.startPromptInstall'),
+              onPress: () => { void openUpdateApk(info!.apkUrl as string); },
+            },
+          ]
+        );
+      } catch {
+        // обновление — необязательный путь: сбой не должен ломать запуск
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const baseWidth = 375;
   const width = Math.max(1, dimensions.width);

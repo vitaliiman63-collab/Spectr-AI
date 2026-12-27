@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, ScrollView, StyleSheet, Pressable, Switch } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Pressable, Switch, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -11,6 +11,14 @@ import { SUPPORTED_LANGUAGES, Language } from '@/services/i18n';
 import { usePhotoAI } from '@/hooks/usePhotoAI';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect as useEffectRN, useState as useStateRN } from 'react';
+import {
+  getInstalledBuild,
+  fetchAndStoreUpdate,
+  readStoredUpdate,
+  openUpdateApk,
+  openReleasePage,
+  type UpdateInfo,
+} from '@/services/updater';
 
 const PHOTO_SENSITIVITY_KEY = '@spectrai_photo_sensitivity';
 
@@ -25,6 +33,9 @@ export default function SettingsScreen() {
   const { t, language, setLanguage } = useLanguage();
   const photoAI = usePhotoAI();
   const [photoSensitivity, setPhotoSensitivity] = useStateRN(0.65);
+  const [updateState, setUpdateState] = useStateRN<UpdateInfo | null>(null);
+  const [updateChecking, setUpdateChecking] = useStateRN(false);
+  const [updateCheckedAt, setUpdateCheckedAt] = useStateRN<number | null>(null);
 
   useEffectRN(() => {
     AsyncStorage.getItem(PHOTO_SENSITIVITY_KEY).then((v) => {
@@ -39,6 +50,58 @@ export default function SettingsScreen() {
     setPhotoSensitivity(v);
     AsyncStorage.setItem(PHOTO_SENSITIVITY_KEY, String(v)).catch(() => {});
   };
+  const runUpdateCheck = async () => {
+    setUpdateChecking(true);
+    try {
+      const res = await fetchAndStoreUpdate();
+      setUpdateState(res);
+      setUpdateCheckedAt(Date.now());
+    } catch {
+      setUpdateState({
+        status: 'unknown',
+        installedBuild: null,
+        latestBuild: null,
+        apkUrl: null,
+        releaseUrl: '',
+        notes: null,
+      });
+    } finally {
+      setUpdateChecking(false);
+    }
+  };
+
+  const updateBuildLabel = () => {
+    if (Platform.OS === 'web') return t('update.webNote');
+    const n = getInstalledBuild();
+    return n === null ? t('update.noBuildInfo') : t('update.buildNumber', { n });
+  };
+
+  // Автопроверка обновлений при входе на вкладку (не чаще 1 раза в 6 часов)
+  useEffectRN(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const stored = await readStoredUpdate();
+        if (!cancelled && stored) {
+          setUpdateState(stored.result);
+          setUpdateCheckedAt(stored.checkedAt);
+        }
+        if (!stored || Date.now() - stored.checkedAt > 6 * 60 * 60 * 1000) {
+          const res = await fetchAndStoreUpdate();
+          if (!cancelled) {
+            setUpdateState(res);
+            setUpdateCheckedAt(Date.now());
+          }
+        }
+      } catch {
+        // проверка обновлений не критична
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
 
   const handleResetPhotoAI = () => {
     showAlert(t('aiPhoto.resetTitle'), t('aiPhoto.resetMsg'), [
@@ -579,6 +642,70 @@ export default function SettingsScreen() {
           </View>
         </View>
 
+
+        {/* Updates */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('update.sectionTitle')}</Text>
+          <View style={styles.sectionCard}>
+            <View style={styles.settingBlock}>
+              <View style={styles.settingHeader}>
+                <MaterialIcons name="system-update" size={18} color={colors.accentPrimary} />
+                <Text style={styles.settingLabel}>{t('update.installedLabel')}</Text>
+              </View>
+              <Text style={styles.hintText}>{updateBuildLabel()}</Text>
+              {updateState?.status === 'available' && updateState.apkUrl && Platform.OS !== 'web' ? (
+                <View style={styles.updateBanner}>
+                  <Text style={styles.updateBannerTitle}>{t('update.availableTitle')}</Text>
+                  <Text style={styles.updateBannerText}>
+                    {t('update.availableBody', {
+                      new: updateState.latestBuild ?? 0,
+                      current: updateState.installedBuild ?? 0,
+                    })}
+                  </Text>
+                  <View style={styles.updateActions}>
+                    <Pressable
+                      style={[styles.updateBtn, styles.updateBtnPrimary]}
+                      onPress={() => { void openUpdateApk(updateState.apkUrl as string); }}
+                    >
+                      <Text style={styles.updateBtnTextPrimary}>{t('update.installBtn')}</Text>
+                    </Pressable>
+                    <Pressable
+                      style={[styles.updateBtn, styles.updateBtnSecondary]}
+                      onPress={() => { void openReleasePage(updateState.releaseUrl); }}
+                    >
+                      <Text style={styles.updateBtnTextSecondary}>{t('update.releasePageBtn')}</Text>
+                    </Pressable>
+                  </View>
+                  <Text style={styles.hintText}>{t('update.installHint')}</Text>
+                </View>
+              ) : null}
+              {updateState?.status === 'up-to-date' && Platform.OS !== 'web' ? (
+                <Text style={styles.updateStatusOk}>{t('update.upToDate')}</Text>
+              ) : null}
+              {updateState?.status === 'unknown' ? (
+                <Text style={styles.updateStatusFail}>{t('update.checkFailed')}</Text>
+              ) : null}
+              {updateState?.status === 'no-build-info' && Platform.OS !== 'web' ? (
+                <Text style={styles.updateStatusFail}>{t('update.noBuildInfo')}</Text>
+              ) : null}
+              <Pressable
+                style={[styles.updateBtn, styles.updateBtnSecondary]}
+                onPress={() => { void runUpdateCheck(); }}
+                disabled={updateChecking}
+              >
+                <Text style={styles.updateBtnTextSecondary}>
+                  {updateChecking ? t('update.checking') : t('update.checkBtn')}
+                </Text>
+              </Pressable>
+              {updateCheckedAt ? (
+                <Text style={styles.hintText}>
+                  {t('update.updatedAt', { time: new Date(updateCheckedAt).toLocaleString() })}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+        </View>
+
         {/* About */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>{t('settings.aboutTitle')}</Text>
@@ -822,4 +949,65 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: 'rgba(248,81,73,0.4)',
   },
   resetModelBtnText: { color: '#F85149', fontSize: 12, fontWeight: '700' },
+  updateBanner: {
+    marginTop: spacing.sm,
+    padding: spacing.md,
+    borderRadius: borderRadius.md,
+    backgroundColor: 'rgba(63, 185, 80, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(63, 185, 80, 0.35)',
+    gap: spacing.sm,
+  },
+  updateBannerTitle: {
+    color: colors.signalActive,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  updateBannerText: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  updateActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  updateBtn: {
+    flex: 1,
+    minWidth: 150,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: borderRadius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  updateBtnPrimary: {
+    backgroundColor: colors.signalActive,
+    borderColor: colors.signalActive,
+  },
+  updateBtnSecondary: {
+    backgroundColor: 'transparent',
+    borderColor: colors.surfaceBorder,
+  },
+  updateBtnTextPrimary: {
+    color: '#0D1117',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  updateBtnTextSecondary: {
+    color: colors.textSecondary,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  updateStatusOk: {
+    color: colors.signalActive,
+    fontSize: 13,
+  },
+  updateStatusFail: {
+    color: colors.aiDetection,
+    fontSize: 13,
+  },
 });

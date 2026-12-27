@@ -5,14 +5,15 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
-# Автоотмена дублей: новый пуш в main отменяет незавершённую сборку этого workflow
-concurrency:
-  group: build-apk-${{ github.ref }}
-  cancel-in-progress: true
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Номер сборки запекается в приложение — по нему работает автообновление
+      EXPO_PUBLIC_BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -47,13 +48,13 @@ jobs:
 
       - name: Кэш Gradle
         uses: actions/cache@v4
-        continue-on-error: true
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: gradle-${{ hashFiles('android/**/*.gradle*') }}
           restore-keys: gradle-
+        continue-on-error: true
 
       - name: Сборка APK
         run: |
@@ -66,5 +67,16 @@ jobs:
         with:
           name: app-release
           path: android/app/build/outputs/apk/release/*.apk
-          # Автоудаление артефактов через 7 дней
-          retention-days: 7
+
+      - name: Публикация релиза для автообновлений
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          APK_PATH=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          gh release create "$TAG" "$APK_PATH#spectrai-build-${{ github.run_number }}.apk" \
+            --title "SpectrAI — сборка №${{ github.run_number }}" \
+            --notes "Автосборка №${{ github.run_number }} (commit ${{ github.sha }}). Можно ставить поверх предыдущей сборки — данные сохранятся." \
+            --latest \
+            || { gh release upload "$TAG" "$APK_PATH" --clobber && gh release edit "$TAG" --latest; }
