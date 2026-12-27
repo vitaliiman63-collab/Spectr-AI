@@ -7,6 +7,7 @@ import { colors, spacing, borderRadius } from '@/constants/theme';
 import { useAlert } from '@/template';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useRecordingSessions } from '@/hooks/useRecordingSessions';
+import { useAudioRecorder } from '@/hooks/useAudioRecorder';
 
 interface PresetData {
   id: 'ghost_hunt' | 'radio_scan' | 'scientific' | 'voice_clean';
@@ -63,6 +64,8 @@ export default function QuickStartScreen() {
   const { showAlert } = useAlert();
   const { t } = useLanguage();
   const rec = useRecordingSessions();
+  // Единый движок записи: LiveMonitor на главном экране увидит ту же запись
+  const mic = useAudioRecorder();
 
   const getPresetTitle = (id: PresetData['id']) => {
     switch (id) {
@@ -91,8 +94,24 @@ export default function QuickStartScreen() {
     }
   };
 
-  const handleLaunch = (preset: PresetData) => {
-    // Auto-start recording in LiveMonitor for the selected preset
+  const handleLaunch = async (preset: PresetData) => {
+    if (mic.isRecording) {
+      showAlert(
+        t('quickstart.sessionStartedTitle'),
+        t('quickstart.alreadyRecordingMsg'),
+        [{ text: t('quickstart.goToStudio'), onPress: () => router.replace('/(tabs)') }]
+      );
+      return;
+    }
+    // Реальный старт записи с микрофона: без этого «сессия» была только табличкой
+    const started = await mic.start('m4a');
+    if (!started) {
+      showAlert(
+        t('common.error'),
+        mic.error === 'permission' ? t('studio.permissionDeniedMsg') : (mic.error ?? 'unknown')
+      );
+      return;
+    }
     if (!rec.isRecording) {
       rec.startRecording(`quickstart:${preset.id}`, getPresetTitle(preset.id), preset.color);
     }
