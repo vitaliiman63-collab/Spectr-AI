@@ -25,6 +25,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Настройка pnpm
+        run: echo "node-linker=hoisted" >> .npmrc
+
       - name: Установка зависимостей
         run: pnpm install --no-frozen-lockfile
 
