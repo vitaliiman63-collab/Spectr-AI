@@ -4,16 +4,21 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useRecordingSessions } from '@/hooks/useRecordingSessions';
+import { useAudioRecorder } from '@/hooks/useAudioRecorder';
 import { useAlert } from '@/template';
 
 export function LiveMonitor() {
   const { t } = useLanguage();
   const { showAlert } = useAlert();
   const rec = useRecordingSessions();
+  const mic = useAudioRecorder();
   const [timer, setTimer] = useState(0);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const isRecording = rec.isRecording;
+
+  // Реальный уровень микрофона 0..1 (метринг) из глобального движка записи.
+  const levelPercent = isRecording ? Math.max(2, Math.round(mic.level * 100)) : 4;
 
   useEffect(() => {
     if (isRecording) {
@@ -43,8 +48,9 @@ export function LiveMonitor() {
     return `${m}:${s}`;
   };
 
-  const handleToggleRecord = () => {
+  const handleToggleRecord = async () => {
     if (isRecording) {
+      await mic.stop();
       const session = rec.stopRecording();
       if (session) {
         showAlert(
@@ -53,7 +59,12 @@ export function LiveMonitor() {
         );
       }
     } else {
-      rec.startRecording('live_monitor', 'Live Monitor', '#58A6FF');
+      const started = await mic.start('m4a');
+      if (started) {
+        rec.startRecording('mic', 'Live Monitor', '#58A6FF');
+      } else if (mic.error) {
+        showAlert(t('common.error'), mic.error);
+      }
     }
   };
 
@@ -103,7 +114,7 @@ export function LiveMonitor() {
               style={[
                 styles.levelFill,
                 {
-                  width: isRecording ? '45%' : '5%',
+                  width: `${levelPercent}%`,
                   backgroundColor: isRecording ? colors.signalActive : colors.textMuted,
                 },
               ]}
@@ -114,7 +125,7 @@ export function LiveMonitor() {
               style={[
                 styles.levelFill,
                 {
-                  width: isRecording ? '38%' : '3%',
+                  width: `${isRecording ? levelPercent : 3}%`,
                   backgroundColor: isRecording ? colors.signalActive : colors.textMuted,
                 },
               ]}
