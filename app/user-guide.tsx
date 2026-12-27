@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v1 · 27.12.2026';
+const GUIDE_VERSION = 'v2 · 27.12.2026';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -105,7 +105,7 @@ const GUIDE_RU: GuideSection[] = [
       '«Сервер» — подключение к серверу на домашнем ПК (обмен моделями и обработка на компьютере).',
       '«Обучение AI на ПК» — пошаговая инструкция: как обучить свою модель на компьютере.',
       '«Инструкция по применению» — этот экран.',
-      '«О программе» — версия приложения.',
+      '«О программе» — версия приложения, обратная связь, политика конфиденциальности, условия использования, лицензии и обработка данных.',
     ],
   },
   {
@@ -208,7 +208,7 @@ const GUIDE_EN: GuideSection[] = [
       'Server — connect to the server on your home PC (model exchange and PC-side processing).',
       'AI Training on PC — step-by-step guide for training your own model on a computer.',
       'User Guide — this screen.',
-      'About — app version.',
+      'About — app version, feedback, privacy policy, terms of use, licenses and data processing.'
     ],
   },
   {
