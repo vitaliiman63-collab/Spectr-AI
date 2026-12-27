@@ -9,7 +9,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 const { TITLE_RU, TITLE_EN, SECTIONS_RU, SECTIONS_EN, FEEDBACK_EMAIL } = {
   TITLE_RU: 'Политика конфиденциальности',
   TITLE_EN: 'Privacy Policy',
-  FEEDBACK_EMAIL: 'feedback@spectrai.app',
+  FEEDBACK_EMAIL: 'vitaliiman@mail.ru',
   SECTIONS_RU: [
     { icon: 'lock', title: 'ГЛАВНОЕ', items: [
       'Все записи и результаты хранятся только на твоём устройстве.',
