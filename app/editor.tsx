@@ -20,6 +20,7 @@ import { useTabState } from '@/hooks/useTabState';
 import { useAutosave } from '@/hooks/useAutosave';
 import { useTimeline, MOCK_MARKERS, ImportMode, DuplicateOffset, DuplicateChainMode, SelectionPreset } from '@/hooks/useTimeline';
 import { useChainTemplates } from '@/hooks/useChainTemplates';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAlert } from '@/template';
 import { useLanguage } from '@/hooks/useLanguage';
 
@@ -92,7 +93,17 @@ export default function EditorScreen() {
   const [undoStack, setUndoStack] = useState<string[]>([]);
   const [redoStack, setRedoStack] = useState<string[]>([]);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [activeTab, setActiveTab] = useState<'ai' | 'effects'>('ai');
+  const [activeTab, setActiveTabState] = useState<'ai' | 'effects'>('ai');
+  // Автосохранение вкладки: последняя активная вкладка редактора восстанавливается при запуске
+  const switchTab = useCallback((tab: 'ai' | 'effects') => {
+    setActiveTabState(tab);
+    AsyncStorage.setItem('@spectrai_editor_tab', tab).catch(() => {});
+  }, []);
+  useEffect(() => {
+    AsyncStorage.getItem('@spectrai_editor_tab')
+      .then((v) => { if (v === 'ai' || v === 'effects') setActiveTabState(v); })
+      .catch(() => {});
+  }, []);
   const [qrVisible, setQrVisible] = useState(false);
   const [playheadTime, setPlayheadTime] = useState<number | null>(null);
   const [eqVisible, setEqVisible] = useState(false);
@@ -709,10 +720,10 @@ export default function EditorScreen() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.wpTabsScroll}>
           {[
             { key: 'home', label: t('editor.wpHome'), icon: 'home' as const, active: true },
-            { key: 'edit', label: t('editor.wpEdit'), icon: 'edit' as const, onPress: () => setActiveTab('effects') },
+            { key: 'edit', label: t('editor.wpEdit'), icon: 'edit' as const, onPress: () => switchTab('effects') },
             { key: 'levels', label: t('editor.wpLevels'), icon: 'tune' as const, onPress: () => setLevelsVisible(true) },
-            { key: 'effects', label: t('editor.wpEffects'), icon: 'auto-awesome' as const, onPress: () => setActiveTab('effects') },
-            { key: 'tools', label: t('editor.wpTools'), icon: 'build' as const, onPress: () => setActiveTab('ai') },
+            { key: 'effects', label: t('editor.wpEffects'), icon: 'auto-awesome' as const, onPress: () => switchTab('effects') },
+            { key: 'tools', label: t('editor.wpTools'), icon: 'build' as const, onPress: () => switchTab('ai') },
           ].map((tab) => (
             <Pressable
               key={tab.key}
@@ -800,7 +811,7 @@ export default function EditorScreen() {
       <View style={styles.topActionsBar}>
         <Pressable
           style={[styles.topActionBtn, activeTab === 'ai' && styles.topActionBtnActive]}
-          onPress={() => setActiveTab('ai')}
+          onPress={() => switchTab('ai')}
         >
           <MaterialIcons name="psychology" size={14} color={activeTab === 'ai' ? colors.background : colors.accentPrimary} />
           <Text style={[styles.topActionText, activeTab === 'ai' && { color: colors.background }]}>
@@ -809,7 +820,7 @@ export default function EditorScreen() {
         </Pressable>
         <Pressable
           style={[styles.topActionBtn, activeTab === 'effects' && styles.topActionBtnActive]}
-          onPress={() => setActiveTab('effects')}
+          onPress={() => switchTab('effects')}
         >
           <MaterialIcons name="tune" size={14} color={activeTab === 'effects' ? colors.background : colors.accentPrimary} />
           <Text style={[styles.topActionText, activeTab === 'effects' && { color: colors.background }]}>

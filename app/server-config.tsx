@@ -21,6 +21,21 @@ interface ServerConfig {
   dns2: string;
 }
 
+type FullTestState = 'idle' | 'ok' | 'warn' | 'fail';
+type FullTestRow = {
+  path: string;
+  method: 'GET' | 'POST';
+  state: FullTestState;
+  ms: number | null;
+  code: number | null;
+};
+
+const FULL_TEST_ENDPOINTS: Array<{ path: string; method: 'GET' | 'POST'; labelKey: string }> = [
+  { path: '/health', method: 'GET', labelKey: 'server.epHealth' },
+  { path: '/generate', method: 'POST', labelKey: 'server.epGenerate' },
+  { path: '/analyze', method: 'POST', labelKey: 'server.epAnalyze' },
+];
+
 const DEFAULT: ServerConfig = {
   mode: 'local',
   ip: '192.168.1.100',
@@ -42,6 +57,8 @@ export default function ServerConfigScreen() {
   const [status, setStatus] = useState<'unknown' | 'connected' | 'disconnected'>('unknown');
   const [pingMs, setPingMs] = useState<number | null>(null);
   const [autoReconnect, setAutoReconnect] = useState(true);
+  const [fullTest, setFullTest] = useState<FullTestRow[]>([]);
+  const [fullTesting, setFullTesting] = useState(false);
 
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEY)
@@ -84,6 +101,55 @@ export default function ServerConfigScreen() {
       showAlert(t('server.disconnectedTitle'), t('server.disconnectedMsg'));
     } finally {
       setTesting(false);
+    }
+  };
+
+  const handleFullTest = async () => {
+    setFullTesting(true);
+    const base = `http://${cfg.ip}:${cfg.port}`;
+    const rows: FullTestRow[] = FULL_TEST_ENDPOINTS.map((e) => ({
+      path: e.path, method: e.method, state: 'idle' as FullTestState, ms: null, code: null,
+    }));
+    setFullTest(rows);
+    let okCount = 0;
+    for (let i = 0; i < FULL_TEST_ENDPOINTS.length; i++) {
+      const spec = FULL_TEST_ENDPOINTS[i];
+      const t0 = Date.now();
+      let code: number | null = null;
+      let ms: number | null = null;
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 6000);
+        const init: RequestInit = { method: spec.method, signal: controller.signal };
+        if (spec.method === 'POST') {
+          init.headers = { 'Content-Type': 'application/json' };
+          init.body = JSON.stringify(
+            spec.path === '/generate'
+              ? { prompt: 'ping', max_tokens: 8 }
+              : { data: 'ping' }
+          );
+        }
+        const res = await fetch(base + spec.path, init).catch(() => null);
+        clearTimeout(timer);
+        if (res) {
+          code = res.status;
+          try { await res.text(); } catch {}
+        }
+        ms = Date.now() - t0;
+      } catch {
+        ms = Date.now() - t0;
+      }
+      const state: FullTestState = code === null ? 'fail' : code < 400 ? 'ok' : 'warn';
+      if (state === 'ok') okCount += 1;
+      rows[i] = { ...rows[i], state, ms, code };
+      setFullTest([...rows]);
+    }
+    setFullTesting(false);
+    const total = FULL_TEST_ENDPOINTS.length;
+    if (okCount === total) {
+      showAlert(t('server.fullTestDoneTitle'), t('server.fullTestDoneOk', { total }));
+    } else {
+      showAlert(t('server.fullTestDoneTitle'), t('server.fullTestDonePart', { ok: okCount, total }));
     }
   };
 
@@ -254,6 +320,50 @@ export default function ServerConfigScreen() {
             <Text style={styles.pingBadge}>{pingMs} ms</Text>
           ) : null}
         </Pressable>
+
+        {/* Полный тест эндпоинтов */}
+        <Pressable
+          style={[styles.fullTestBtn, fullTesting && { opacity: 0.6 }]}
+          onPress={handleFullTest}
+          disabled={fullTesting}
+        >
+          <MaterialIcons name={fullTesting ? 'sync' : 'fact-check'} size={18} color="#FFF" />
+          <Text style={styles.fullTestBtnText}>
+            {fullTesting ? t('server.fullTestRunning') : t('server.fullTestBtn')}
+          </Text>
+        </Pressable>
+        {fullTest.length > 0 ? (
+          <View style={styles.fullTestCard}>
+            {fullTest.map((row) => {
+              const dotColor =
+                row.state === 'ok' ? colors.signalActive :
+                row.state === 'warn' ? '#F0D030' :
+                row.state === 'fail' ? colors.aiHighConfidence :
+                colors.textMuted;
+              const stateText =
+                row.state === 'ok' ? t('server.fullTestOk') :
+                row.state === 'warn' ? t('server.fullTestWarn') :
+                row.state === 'fail' ? t('server.fullTestFail') :
+                '…';
+              return (
+                <View key={row.path} style={styles.fullTestRow}>
+                  <View style={[styles.fullTestDot, { backgroundColor: dotColor }]} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fullTestLabel}>{t(row.labelKey)}</Text>
+                    <Text style={styles.fullTestPath}>{row.method} {row.path}</Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={styles.fullTestStatus}>{stateText}</Text>
+                    <Text style={styles.fullTestMs}>
+                      {row.ms !== null ? `${row.ms} ms` : '—'}{row.code !== null ? ` · ${row.code}` : ''}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
+            <Text style={styles.fullTestHint}>{t('server.fullTestHint')}</Text>
+          </View>
+        ) : null}
 
         {/* Auto-reconnect toggle */}
         <View style={styles.autoReconnectRow}>
@@ -489,4 +599,36 @@ const styles = StyleSheet.create({
   historyTime: { color: colors.textSecondary, fontSize: 10, fontFamily: 'monospace' },
   historyEndpoint: { color: colors.textPrimary, fontSize: 10, fontFamily: 'monospace', flex: 1 },
   historyMs: { fontSize: 10, fontWeight: '700', fontFamily: 'monospace' },
+  fullTestBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: borderRadius.sm,
+    borderWidth: 1,
+    borderColor: 'rgba(88,166,255,0.4)',
+    backgroundColor: 'rgba(88,166,255,0.08)',
+  },
+  fullTestBtnText: { color: colors.accentPrimary, fontSize: 13, fontWeight: '700' },
+  fullTestCard: {
+    marginTop: 8,
+    padding: 10,
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.sm,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    gap: 8,
+  },
+  fullTestRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  fullTestDot: { width: 10, height: 10, borderRadius: 5 },
+  fullTestLabel: { color: colors.textPrimary, fontSize: 12, fontWeight: '700' },
+  fullTestPath: { color: colors.textMuted, fontSize: 10, fontFamily: 'monospace' },
+  fullTestStatus: { color: colors.textPrimary, fontSize: 11, fontWeight: '600' },
+  fullTestMs: { color: colors.textSecondary, fontSize: 10, fontFamily: 'monospace' },
+  fullTestHint: { color: colors.textMuted, fontSize: 9.5 },
 });

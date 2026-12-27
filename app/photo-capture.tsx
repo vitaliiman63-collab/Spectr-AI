@@ -41,10 +41,13 @@ export default function PhotoCaptureScreen() {
   const [processing, setProcessing] = useState(false);
   const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const frameCaptureRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const startTimeRef = useRef(0);
   const cameraRef = useRef<any>(null);
+  const captureFailRef = useRef(0);
+  const cameraFailAlertedRef = useRef(false);
   const capturedUrisRef = useRef<string[]>([]);
 
   const CameraView = CameraModule?.CameraView;
@@ -89,6 +92,11 @@ export default function PhotoCaptureScreen() {
         return photo.uri;
       }
     } catch {
+      captureFailRef.current += 1;
+      if (captureFailRef.current >= 2 && !cameraFailAlertedRef.current) {
+        cameraFailAlertedRef.current = true;
+        showAlert(t('photo.captureFailTitle'), t('photo.captureFailMsg'));
+      }
       return null;
     }
   }, [cameraSupported]);
@@ -147,6 +155,9 @@ export default function PhotoCaptureScreen() {
   };
 
   const startRecording = () => {
+    if (cameraSupported && hasCameraPermission && !cameraReady && !cameraError) {
+      showAlert(t('photo.cameraBusyTitle'), t('photo.cameraBusyMsg'));
+    }
     setIsRecording(true);
     setElapsedSec(0);
     capturedUrisRef.current = [];
@@ -228,8 +239,21 @@ export default function PhotoCaptureScreen() {
               ref={cameraRef}
               style={StyleSheet.absoluteFill}
               facing="back"
-              onCameraReady={() => setCameraReady(true)}
+              onCameraReady={() => {
+                setCameraReady(true);
+                setCameraError(null);
+              }}
+              onMountError={(e: { nativeEvent?: { message?: string } }) =>
+                setCameraError(e?.nativeEvent?.message || t('photo.cameraErrorMsg'))
+              }
             />
+          ) : null}
+          {cameraError ? (
+            <View style={styles.cameraErrorBox} pointerEvents="none">
+              <MaterialIcons name="error-outline" size={26} color="#E36262" />
+              <Text style={styles.cameraErrorTitle}>{t('photo.cameraErrorTitle')}</Text>
+              <Text style={styles.cameraErrorMsg}>{cameraError}</Text>
+            </View>
           ) : null}
           {isRecording ? (
             <>
@@ -245,7 +269,7 @@ export default function PhotoCaptureScreen() {
               ) : (
                 <View style={styles.recOverlayFrames}>
                   <MaterialIcons name="camera" size={18} color="#FFF" />
-                  <Text style={styles.recOverlayText}>{capturedUrisRef.current.length} кадров</Text>
+                  <Text style={styles.recOverlayText}>{t('photo.framesCount', { count: capturedUrisRef.current.length })}</Text>
                 </View>
               )}
               <View style={styles.progressBar}>
@@ -537,4 +561,22 @@ const styles = StyleSheet.create({
     backgroundColor: colors.aiHighConfidence,
   },
   deleteBtnText: { color: colors.background, fontSize: 14, fontWeight: '800' },
+  cameraErrorBox: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    padding: 20,
+    backgroundColor: 'rgba(10, 20, 32, 0.85)',
+  },
+  cameraErrorTitle: {
+    color: '#E36262',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  cameraErrorMsg: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    textAlign: 'center',
+  },
 });

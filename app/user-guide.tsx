@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v8 · 27.12.2026';
+const GUIDE_VERSION = 'v9 · 27.12.2026';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -78,6 +78,7 @@ const GUIDE_RU: GuideSection[] = [
       'В графическом виде — столбики-полоски с ручками и огибающей: тянешь столбик — меняется полоса частот.',
       'Вкладки «AI Очистка» и «Эффекты» — вырез, усиление, шумоподавление и другие обработки.',
       'Экспорт — формат WAV или MP3 выбирается в Настройках.',
+      'Вкладки и настройки редактора сохраняются автоматически — при повторном открытии всё на месте.',
     ],
   },
   {
@@ -96,6 +97,7 @@ const GUIDE_RU: GuideSection[] = [
     items: [
       'Загрузка фото и анализ на вкладке «Фото AI».',
       'Результаты анализа сохраняются вместе с сессией.',
+      'Если камера занята или не запустилась — приложение объяснит это понятным сообщением вместо ошибки.',
     ],
   },
   {
@@ -106,6 +108,7 @@ const GUIDE_RU: GuideSection[] = [
       'Язык: русский / английский.',
       'Формат экспорта: WAV (без потерь) или MP3 (компактный).',
       '«Сервер» — подключение к серверу на домашнем ПК (обмен моделями и обработка на компьютере).',
+      'В настройках сервера — «Полный тест»: проверка /health, /generate и /analyze с индикатором статуса и временем ответа.',
       '«Обучение AI на ПК» — пошаговая инструкция: как обучить свою модель на компьютере.',
       '«Инструкция по применению» — этот экран.',
       '«О программе» — версия приложения, обратная связь, политика конфиденциальности, условия использования, лицензии и обработка данных.',
@@ -184,6 +187,7 @@ const GUIDE_EN: GuideSection[] = [
       'In the graphic view — bar-style sliders with an envelope: drag a bar to change its frequency band.',
       'The AI Clean and Effects tabs — cut, amplify, denoise and other processing.',
       'Export — WAV or MP3 format is chosen in Settings.',
+      'Editor tabs and settings are saved automatically — reopening restores everything.',
     ],
   },
   {
@@ -202,6 +206,7 @@ const GUIDE_EN: GuideSection[] = [
     items: [
       'Load photos and analyze them on the Photo AI tab.',
       'Analysis results are saved together with the session.',
+      'If the camera is busy or fails to start, the app shows a clear message instead of an error.',
     ],
   },
   {
@@ -212,6 +217,7 @@ const GUIDE_EN: GuideSection[] = [
       'Language: Russian / English.',
       'Export format: WAV (lossless) or MP3 (compact).',
       'Server — connect to the server on your home PC (model exchange and PC-side processing).',
+      'Server settings include a Full test: checking /health, /generate and /analyze with a status indicator and response time.',
       'AI Training on PC — step-by-step guide for training your own model on a computer.',
       'User Guide — this screen.',
       'About — app version, feedback, privacy policy, terms of use, licenses and data processing.'
