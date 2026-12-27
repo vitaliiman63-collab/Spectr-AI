@@ -26,6 +26,7 @@ const ru: TranslationDict = {
     standby: 'Ожидание',
     back: 'Назад',
     share: 'Поделиться',
+  retry: 'Повторить',
     loading: 'Загрузка...',
     error: 'Ошибка',
     close: 'Закрыть',
@@ -204,6 +205,8 @@ const ru: TranslationDict = {
   },
   editor: {
     title: 'Аудио-редактор',
+  audioMissingHint: 'Эта запись открыта без аудиофайла — запиши новую на главном экране.',
+  audioLoadErrorHint: 'Не удалось загрузить аудиофайл.',
     export: 'Экспорт',
     timeline: 'ТАЙМЛАЙН',
     selection: 'Выделение',
@@ -986,6 +989,7 @@ const en: TranslationDict = {
     standby: 'Standby',
     back: 'Back',
     share: 'Share',
+  retry: 'Retry',
     loading: 'Loading...',
     error: 'Error',
     close: 'Close',
@@ -1164,6 +1168,8 @@ const en: TranslationDict = {
   },
   editor: {
     title: 'Audio Editor',
+  audioMissingHint: 'This session was opened without an audio file. Record a new one on the Home tab.',
+  audioLoadErrorHint: 'Failed to load the audio file.',
     export: 'Export',
     timeline: 'TIMELINE',
     selection: 'Selection',
