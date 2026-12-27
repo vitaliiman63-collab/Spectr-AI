@@ -96,6 +96,10 @@ interface Props {
 const GRAPH_HEIGHT = 220;
 const GRAPH_PADDING = 12;
 
+// Графический таб: высота дорожки ползунка и отображение gain -> Y (диапазон -40..+20 дБ).
+const V_TRACK_H = 170;
+const vGainToY = (gain: number) => ((20 - gain) / 60) * V_TRACK_H;
+
 const formatFreq = (f: number) => {
   if (f >= 1000) return `${(f / 1000).toFixed(f >= 10000 ? 0 : 1)}kHz`;
   return `${Math.round(f)}Hz`;
@@ -107,11 +111,9 @@ const formatFreqShort = (f: number) => {
 };
 
 // Гладкая кривая через точки полос: Catmull-Rom, переведённый в кубические Безье.
-function smoothPath(points: { x: number; y: number }[]): string {
+function smoothPath(points: { x: number; y: number }[], minY = GRAPH_PADDING, maxY = GRAPH_HEIGHT - GRAPH_PADDING): string {
   if (points.length === 0) return '';
   if (points.length === 1) return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
-  const minY = GRAPH_PADDING;
-  const maxY = GRAPH_HEIGHT - GRAPH_PADDING;
   const clampY = (v: number) => Math.max(minY, Math.min(maxY, v));
   let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
   for (let i = 0; i < points.length - 1; i++) {
@@ -236,6 +238,17 @@ export function EqualizerModal({ visible, onClose, onApply, initialBands }: Prop
     const first = bandPoints[0];
     return `${curvePath} L ${last.x.toFixed(1)} ${GRAPH_HEIGHT - GRAPH_PADDING} L ${first.x.toFixed(1)} ${GRAPH_HEIGHT - GRAPH_PADDING} Z`;
   }, [curvePath, bands, graphWidth, freqScale]);
+
+  // Графический таб: огибающая поверх вертикальных ползунков.
+  const envZeroY = vGainToY(0);
+  const envPoints = bands.map((b, i) => ({
+    x: bandCount > 10 ? i * 42 + 20 : (i + 0.5) * (graphWidth / bandCount),
+    y: vGainToY(abMode === 'A' ? 0 : b.gain),
+  }));
+  const envPath = useMemo(
+    () => smoothPath(envPoints, 0, V_TRACK_H),
+    [bands, graphWidth, bandCount, abMode]
+  );
 
   const handleExport = async () => {
     const totalPresets = Object.keys(bandCount === 8 ? EQ_PRESETS_8 : EQ_PRESETS_10).length + userPresets.length;
@@ -541,14 +554,65 @@ export function EqualizerModal({ visible, onClose, onApply, initialBands }: Prop
                   <Text style={styles.bandsRangeHint}>({MIN_BANDS}-{MAX_BANDS})</Text>
                 </View>
 
-                <ScrollView
-                  horizontal={bandCount > 10}
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={bandCount > 10 ? styles.slidersRowScroll : styles.slidersRow}
-                  style={bandCount > 10 ? styles.slidersRowScrollWrap : undefined}
-                >
-                  {bandCount > 10 ? (
-                    <View style={{ flexDirection: 'row', gap: 2 }}>
+                {bandCount > 10 ? (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={styles.graphicScrollWrap}
+                    contentContainerStyle={{ paddingHorizontal: spacing.md }}
+                  >
+                    <View style={{ flexDirection: 'row', gap: 2, paddingVertical: 12, position: 'relative' }}>
+                      <Svg
+                        width={bandCount * 42 - 2}
+                        height={V_TRACK_H}
+                        style={[styles.graphicSvg, { top: 12 }]}
+                      >
+                        <Path
+                          d={`M 0 ${envZeroY.toFixed(1)} L ${(bandCount * 42 - 2).toFixed(1)} ${envZeroY.toFixed(1)}`}
+                          stroke="rgba(255,255,255,0.3)"
+                          strokeWidth={1}
+                          fill="none"
+                        />
+                        <Path
+                          d={envPath}
+                          stroke={abMode === 'A' ? '#8A949E' : '#F0D030'}
+                          strokeWidth={2}
+                          fill="none"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </Svg>
+                      {bands.map((band, i) => (
+                        <VerticalBandSlider
+                          key={`slider-${i}-${bandCount}`}
+                          gain={abMode === 'A' ? 0 : band.gain}
+                          freq={band.freq}
+                          fixedWidth={40}
+                          onChange={(g) => updateBandGain(i, g)}
+                          disabled={abMode === 'A'}
+                        />
+                      ))}
+                    </View>
+                  </ScrollView>
+                ) : (
+                  <View style={styles.graphicWrap} onLayout={handleGraphLayout}>
+                    <Svg width={graphWidth} height={V_TRACK_H} style={styles.graphicSvg}>
+                      <Path
+                        d={`M 0 ${envZeroY.toFixed(1)} L ${graphWidth.toFixed(1)} ${envZeroY.toFixed(1)}`}
+                        stroke="rgba(255,255,255,0.3)"
+                        strokeWidth={1}
+                        fill="none"
+                      />
+                      <Path
+                        d={envPath}
+                        stroke={abMode === 'A' ? '#8A949E' : '#F0D030'}
+                        strokeWidth={2}
+                        fill="none"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </Svg>
+                    <View style={styles.graphicRow}>
                       {bands.map((band, i) => (
                         <VerticalBandSlider
                           key={`slider-${i}-${bandCount}`}
@@ -559,18 +623,8 @@ export function EqualizerModal({ visible, onClose, onApply, initialBands }: Prop
                         />
                       ))}
                     </View>
-                  ) : (
-                    bands.map((band, i) => (
-                      <VerticalBandSlider
-                        key={`slider-${i}-${bandCount}`}
-                        gain={abMode === 'A' ? 0 : band.gain}
-                        freq={band.freq}
-                        onChange={(g) => updateBandGain(i, g)}
-                        disabled={abMode === 'A'}
-                      />
-                    ))
-                  )}
-                </ScrollView>
+                  </View>
+                )}
               </>
             )}
 
@@ -731,13 +785,14 @@ function VerticalBandSlider({
   freq,
   onChange,
   disabled,
+  fixedWidth,
 }: {
   gain: number;
   freq: number;
   onChange: (g: number) => void;
   disabled?: boolean;
+  fixedWidth?: number;
 }) {
-  const trackHeight = 140;
   const lastY = useRef(0);
 
   const responder = useRef(
@@ -751,29 +806,43 @@ function VerticalBandSlider({
         if (disabled) return;
         const delta = gs.dy - lastY.current;
         lastY.current = gs.dy;
-        const dbDelta = -(delta / trackHeight) * 60;
+        const dbDelta = -(delta / V_TRACK_H) * 60;
         onChange(Math.max(-40, Math.min(20, gain + dbDelta)));
       },
     })
   ).current;
 
-  const normalizedPos = 1 - (gain + 40) / 60;
-  const thumbTop = normalizedPos * (trackHeight - 20);
+  const thumbY = vGainToY(gain);
+  const zeroY = vGainToY(0);
+  const barTop = Math.min(zeroY, thumbY);
+  const barHeight = Math.max(Math.abs(thumbY - zeroY), 2);
+  const accent = gain >= 0 ? '#F0D030' : '#58A6FF';
 
   return (
-    <View style={[styles.vSliderCol, disabled && { opacity: 0.5 }]}>
+    <View style={[styles.vSliderCol, fixedWidth ? { width: fixedWidth } : null, disabled && { opacity: 0.5 }]}>
       <View style={styles.vSliderTrackWrap} {...responder.panHandlers}>
         <View style={styles.vSliderTrack} />
-        <View style={[styles.vSliderThumb, { top: thumbTop }]} />
+        <View
+          style={[
+            styles.vSliderBar,
+            { top: barTop, height: barHeight, backgroundColor: accent },
+          ]}
+        />
+        <View
+          style={[
+            styles.vSliderThumb,
+            { top: thumbY - 9, backgroundColor: accent },
+          ]}
+        >
+          <View style={styles.vThumbGrip} />
+        </View>
       </View>
-      <View style={styles.vSliderInfo}>
-        <Text style={styles.vSliderInfoLabel}>DEPTH</Text>
-        <Text style={styles.vSliderInfoValue}>
-          {gain > 0 ? '+' : ''}{gain.toFixed(0)}dB
-        </Text>
-        <Text style={[styles.vSliderInfoLabel, { marginTop: 4 }]}>FREQ</Text>
-        <Text style={styles.vSliderInfoValue}>{formatFreqShort(freq)}Hz</Text>
-      </View>
+      <Text style={styles.vSliderFreq} numberOfLines={1}>
+        {formatFreqShort(freq)}
+      </Text>
+      <Text style={styles.vSliderDb}>
+        {gain > 0 ? '+' : ''}{Math.round(gain)}
+      </Text>
     </View>
   );
 }
@@ -967,13 +1036,46 @@ const styles = StyleSheet.create({
     fontFamily: 'monospace',
     marginLeft: 6,
   },
-  vSliderCol: { alignItems: 'center', gap: 4, flex: 1 },
-  vSliderTrackWrap: { width: 30, height: 140, alignItems: 'center', justifyContent: 'flex-start', position: 'relative' },
-  vSliderTrack: { position: 'absolute', width: 2, height: '100%', backgroundColor: '#8B9AA5', left: '50%', marginLeft: -1 },
-  vSliderThumb: { position: 'absolute', width: 22, height: 20, backgroundColor: '#D0D0D0', borderRadius: 2, borderWidth: 1, borderColor: '#7A8A94' },
-  vSliderInfo: { alignItems: 'center', paddingHorizontal: 2 },
-  vSliderInfoLabel: { color: '#D0D0D0', fontSize: 8, fontWeight: '700', letterSpacing: 0.5 },
-  vSliderInfoValue: { color: '#FFF', fontSize: 10, fontWeight: '600', fontFamily: 'monospace' },
+  vSliderCol: { alignItems: 'center', gap: 3, flex: 1 },
+  vSliderTrackWrap: { width: 34, height: V_TRACK_H, alignItems: 'center', justifyContent: 'flex-start', position: 'relative' },
+  vSliderTrack: { position: 'absolute', width: 2, height: '100%', backgroundColor: 'rgba(255,255,255,0.10)', left: '50%', marginLeft: -1 },
+  vSliderBar: { position: 'absolute', width: 6, left: '50%', marginLeft: -3, borderRadius: 3 },
+  vSliderThumb: {
+    position: 'absolute',
+    width: 30,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#F0D030',
+    borderWidth: 2,
+    borderColor: '#101820',
+    shadowColor: '#F0D030',
+    shadowOpacity: 0.55,
+    shadowRadius: 5,
+    elevation: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  vThumbGrip: { width: 12, height: 2, borderRadius: 1, backgroundColor: 'rgba(16,24,32,0.85)' },
+  vSliderFreq: { color: '#9BA4AD', fontSize: 9, fontWeight: '700' },
+  vSliderDb: { color: '#FFFFFF', fontSize: 9, fontWeight: '600', fontFamily: 'monospace' },
+  graphicWrap: {
+    backgroundColor: '#131C24',
+    borderRadius: 4,
+    marginHorizontal: spacing.md,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  graphicRow: {
+    flexDirection: 'row',
+    paddingVertical: 12,
+    alignItems: 'flex-start',
+  },
+  graphicSvg: { position: 'absolute', left: 0, top: 12 },
+  graphicScrollWrap: {
+    backgroundColor: '#131C24',
+    marginHorizontal: spacing.md,
+    borderRadius: 4,
+  },
   presetSection: { marginTop: 20, paddingHorizontal: spacing.md, gap: 6 },
   presetHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   presetLabel: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
