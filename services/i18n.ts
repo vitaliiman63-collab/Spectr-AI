@@ -201,6 +201,7 @@ const ru: TranslationDict = {
     launchSession: 'Запустить сессию',
     sessionStartedTitle: 'Сессия начата',
     sessionStartedMsg: 'Профиль "{name}" применён.\nГенератор: {gen}\nЗапись началась.',
+  alreadyRecordingMsg: 'Запись уже идёт. Останови её на главном экране, чтобы сохранить файл.',
     goToStudio: 'Перейти в студию',
   },
   editor: {
@@ -1164,6 +1165,7 @@ const en: TranslationDict = {
     launchSession: 'Launch Session',
     sessionStartedTitle: 'Session Started',
     sessionStartedMsg: '"{name}" profile applied.\nGenerator: {gen}\nRecording started.',
+  alreadyRecordingMsg: 'Recording is already in progress. Stop it on the Home tab to save the file.',
     goToStudio: 'Go to Studio',
   },
   editor: {
