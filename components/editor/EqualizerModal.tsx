@@ -6,6 +6,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
+import Svg, { Path } from 'react-native-svg';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { useLanguage } from '@/hooks/useLanguage';
 
@@ -105,6 +106,28 @@ const formatFreqShort = (f: number) => {
   return `${Math.round(f)}`;
 };
 
+// Гладкая кривая через точки полос: Catmull-Rom, переведённый в кубические Безье.
+function smoothPath(points: { x: number; y: number }[]): string {
+  if (points.length === 0) return '';
+  if (points.length === 1) return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+  const minY = GRAPH_PADDING;
+  const maxY = GRAPH_HEIGHT - GRAPH_PADDING;
+  const clampY = (v: number) => Math.max(minY, Math.min(maxY, v));
+  let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[Math.max(0, i - 1)];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[Math.min(points.length - 1, i + 2)];
+    const c1x = p1.x + (p2.x - p0.x) / 6;
+    const c1y = clampY(p1.y + (p2.y - p0.y) / 6);
+    const c2x = p2.x - (p3.x - p1.x) / 6;
+    const c2y = clampY(p2.y - (p3.y - p1.y) / 6);
+    d += ` C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
+}
+
 export function EqualizerModal({ visible, onClose, onApply, initialBands }: Props) {
   const { t } = useLanguage();
   const [tab, setTab] = useState<EQTab>('graphic');
@@ -201,6 +224,18 @@ export function EqualizerModal({ visible, onClose, onApply, initialBands }: Prop
 
   const gridLines = [-40, -20, 0, 20];
   const freqGridLog = [50, 100, 500, 1000, 5000, 10000, 20000];
+
+  const bandPoints = bands.map((b) => ({ x: freqToX(b.freq), y: gainToY(b.gain) }));
+  const curvePath = useMemo(
+    () => smoothPath(bandPoints),
+    [bands, graphWidth, freqScale]
+  );
+  const areaPath = useMemo(() => {
+    if (bandPoints.length < 2) return '';
+    const last = bandPoints[bandPoints.length - 1];
+    const first = bandPoints[0];
+    return `${curvePath} L ${last.x.toFixed(1)} ${GRAPH_HEIGHT - GRAPH_PADDING} L ${first.x.toFixed(1)} ${GRAPH_HEIGHT - GRAPH_PADDING} Z`;
+  }, [curvePath, bands, graphWidth, freqScale]);
 
   const handleExport = async () => {
     const totalPresets = Object.keys(bandCount === 8 ? EQ_PRESETS_8 : EQ_PRESETS_10).length + userPresets.length;
@@ -446,38 +481,36 @@ export function EqualizerModal({ visible, onClose, onApply, initialBands }: Prop
                   {freqGridLog.map((f) => (
                     <View key={`v-${f}`} style={[styles.vGridLine, { left: freqToX(f), top: GRAPH_PADDING, bottom: GRAPH_PADDING + 20 }]} />
                   ))}
-                  {bands.map((band, i) => {
-                    if (i === 0) return null;
-                    const prev = bands[i - 1];
-                    const x1 = freqToX(prev.freq);
-                    const y1 = gainToY(prev.gain);
-                    const x2 = freqToX(band.freq);
-                    const y2 = gainToY(band.gain);
-                    const dx = x2 - x1;
-                    const dy = y2 - y1;
-                    const length = Math.sqrt(dx * dx + dy * dy);
-                    const angle = Math.atan2(dy, dx) * (180 / Math.PI);
-                    return (
-                      <View
-                        key={`line-${i}`}
-                        style={{
-                          position: 'absolute',
-                          left: x1,
-                          top: y1,
-                          width: length,
-                          height: 2,
-                          backgroundColor: abMode === 'A' ? '#888' : '#F0D030',
-                          transform: [{ translateY: -1 }, { rotate: `${angle}deg` }],
-                          transformOrigin: '0 50%',
-                        }}
-                      />
-                    );
-                  })}
+                  <Svg
+                    width={graphWidth}
+                    height={GRAPH_HEIGHT}
+                    style={styles.eqSvg}
+                  >
+                    <Path
+                      d={`M ${GRAPH_PADDING} ${gainToY(0)} L ${graphWidth - GRAPH_PADDING} ${gainToY(0)}`}
+                      stroke="rgba(255,255,255,0.35)"
+                      strokeWidth={1}
+                      fill="none"
+                    />
+                    <Path
+                      d={areaPath}
+                      fill={abMode === 'A' ? 'rgba(136,136,136,0.10)' : 'rgba(240,208,48,0.12)'}
+                    />
+                    <Path
+                      d={curvePath}
+                      stroke={abMode === 'A' ? '#888888' : '#F0D030'}
+                      strokeWidth={2.5}
+                      fill="none"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </Svg>
                   {bands.map((band, i) => (
                     <BandPoint
                       key={`pt-${i}`}
                       x={freqToX(band.freq)}
                       y={gainToY(band.gain)}
+                      color={abMode === 'A' ? '#9BA4AD' : '#F0D030'}
                       onDrag={(dy) => {
                         const dbDelta = -(dy / (GRAPH_HEIGHT - GRAPH_PADDING * 2)) * 60;
                         updateBandGain(i, band.gain + dbDelta);
@@ -667,7 +700,7 @@ export function EqualizerModal({ visible, onClose, onApply, initialBands }: Prop
   );
 }
 
-function BandPoint({ x, y, onDrag }: { x: number; y: number; onDrag: (dy: number) => void }) {
+function BandPoint({ x, y, color, onDrag }: { x: number; y: number; color?: string; onDrag: (dy: number) => void }) {
   const lastY = useRef(0);
   const responder = useRef(
     PanResponder.create({
@@ -687,7 +720,8 @@ function BandPoint({ x, y, onDrag }: { x: number; y: number; onDrag: (dy: number
   return (
     <View
       {...responder.panHandlers}
-      style={[styles.bandPoint, { left: x - 8, top: y - 8 }]}
+      hitSlop={10}
+      style={[styles.bandPoint, { left: x - 7, top: y - 7, backgroundColor: color || '#F0D030' }]}
     />
   );
 }
@@ -857,12 +891,21 @@ const styles = StyleSheet.create({
   dbLabel: { position: 'absolute', left: 4, color: '#FFFFFF', fontSize: 11, fontWeight: '600' },
   bandPoint: {
     position: 'absolute',
-    width: 16,
-    height: 16,
-    borderRadius: 3,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
     backgroundColor: '#F0D030',
     borderWidth: 2,
-    borderColor: '#000',
+    borderColor: '#101820',
+    shadowColor: '#F0D030',
+    shadowOpacity: 0.55,
+    shadowRadius: 5,
+    elevation: 4,
+  },
+  eqSvg: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
   },
   freqLabelX: {
     position: 'absolute',
