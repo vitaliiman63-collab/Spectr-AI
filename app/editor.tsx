@@ -7,6 +7,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useServerOptional } from '@/contexts/ServerContext';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { WaveformTimeline } from '@/components/editor/WaveformTimeline';
+import { getWaveLevels } from '@/hooks/useAudioRecorder';
 import { AICleanPanel } from '@/components/editor/AICleanPanel';
 import { EffectsRack } from '@/components/editor/EffectsRack';
 import { RegionEffectsPanel, REGION_EFFECTS_LIST } from '@/components/editor/RegionEffectsPanel';
@@ -64,6 +65,24 @@ export default function EditorScreen() {
 
   // Real audio player via expo-av (falls back gracefully if no URI)
   const audioSourceUri = (params as any).audioUri as string | undefined;
+
+  // Реальные уровни записи (из движка) для волны таймлайна вместо демо-данных.
+  const [realWaveData, setRealWaveData] = useState<number[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    if (!audioSourceUri) {
+      setRealWaveData(null);
+      return;
+    }
+    getWaveLevels(audioSourceUri).then((levels) => {
+      if (!cancelled && levels && levels.length >= 10) {
+        setRealWaveData(levels);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [audioSourceUri]);
   const audioPlayer = useAudioPlayer(audioSourceUri || null);
 
   // Per-tab state persistence
@@ -547,6 +566,11 @@ export default function EditorScreen() {
     if (audioPlayer.isLoaded) {
       if (next) audioPlayer.play();
       else audioPlayer.pause();
+    } else if (audioSourceUri) {
+      // Если первая загрузка не удалась — пробуем ещё раз и запускаем звук
+      audioPlayer.load(audioSourceUri).then(() => {
+        if (next && audioPlayer.isLoaded) audioPlayer.play();
+      });
     }
   };
 
@@ -823,10 +847,25 @@ export default function EditorScreen() {
       </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {!audioSourceUri || audioPlayer.error ? (
+          <View style={styles.audioHintBanner}>
+            <MaterialIcons name="info-outline" size={12} color={colors.accentPrimary} />
+            <Text style={styles.audioHintText} numberOfLines={2}>
+              {audioPlayer.error ? t('editor.audioLoadErrorHint') : t('editor.audioMissingHint')}
+            </Text>
+            {audioPlayer.error && audioSourceUri ? (
+              <Pressable onPress={() => audioPlayer.load(audioSourceUri)} hitSlop={6}>
+                <Text style={styles.audioHintRetry}>{t('common.retry')}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+
         <WaveformTimeline
           selectedMarker={selectedMarker}
           onSelectMarker={setSelectedMarker}
           totalDuration={sessionDuration}
+          waveData={realWaveData ?? undefined}
           regions={regions}
           activeRegionId={timeline.activeRegionId}
           onSetActiveRegion={timeline.setActiveRegionId}
@@ -1328,6 +1367,29 @@ const styles = StyleSheet.create({
   wpTabActive: { backgroundColor: colors.surfaceElevated },
   wpTabText: { color: colors.textSecondary, fontSize: 11, fontWeight: '600' },
   wpTabTextActive: { color: colors.textPrimary },
+  audioHintBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginHorizontal: spacing.md,
+    marginTop: spacing.sm,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.accentPrimary,
+  },
+  audioHintText: {
+    flex: 1,
+    fontSize: 10,
+    color: colors.textSecondary,
+  },
+  audioHintRetry: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: colors.accentPrimary,
+  },
   fileTabStrip: {
     flexDirection: 'row',
     alignItems: 'center',

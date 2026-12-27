@@ -11,6 +11,7 @@ export interface UserSession {
   presetColor: string;
   source: string;
   createdAt: number;
+  audioUri?: string;
 }
 
 interface RecordingState {
@@ -55,7 +56,7 @@ export function startRecording(source: string, presetLabel: string = 'Recording'
   notify();
 }
 
-export function stopRecording(): UserSession | null {
+export function stopRecording(audioUri?: string): UserSession | null {
   if (!recordingState.isRecording || !recordingState.startedAt) return null;
   const durationSec = Math.max(1, Math.round((Date.now() - recordingState.startedAt) / 1000));
   const now = new Date();
@@ -74,6 +75,7 @@ export function stopRecording(): UserSession | null {
     presetColor: color,
     source: src,
     createdAt: Date.now(),
+    audioUri,
   };
   userSessions = [session, ...userSessions];
   recordingState = { isRecording: false, source: null, startedAt: null, presetLabel: null, presetColor: null };
@@ -112,7 +114,7 @@ export function useRecordingSessions() {
       (source: string, label?: string, color?: string) => startRecording(source, label, color),
       []
     ),
-    stopRecording: useCallback(() => stopRecording(), []),
+    stopRecording: useCallback((audioUri?: string) => stopRecording(audioUri), []),
     deleteSession: useCallback((id: string) => deleteUserSession(id), []),
     deleteSessions: useCallback((ids: Set<string>) => deleteUserSessions(ids), []),
   };

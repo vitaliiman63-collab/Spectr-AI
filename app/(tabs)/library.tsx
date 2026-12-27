@@ -17,6 +17,7 @@ interface Session {
   maxConfidence: number;
   preset: string;
   presetColor: string;
+  audioUri?: string;
 }
 
 const INITIAL_SESSIONS: Session[] = [
@@ -55,6 +56,7 @@ export default function LibraryScreen() {
       maxConfidence: s.maxConfidence,
       preset: s.preset,
       presetColor: s.presetColor,
+      audioUri: s.audioUri,
     }));
     return [...userAsSessions, ...baseSessions];
   }, [rec.sessions, baseSessions]);
@@ -121,6 +123,7 @@ export default function LibraryScreen() {
         duration: session.duration.toString(),
         detections: session.detections.toString(),
         preset: session.preset,
+        ...(session.audioUri ? { audioUri: session.audioUri } : {}),
       },
     });
   };

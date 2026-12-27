@@ -113,7 +113,7 @@ export default function StudioScreen() {
         const result = await micRecorder.stop();
         setRecordSource(null);
         setRecordStartTime(null);
-        const session = rec.stopRecording();
+        const session = rec.stopRecording(result?.uri);
         if (result && session) {
           showAlert(
             t('studio.recordingSavedTitle'),
