@@ -33,6 +33,10 @@ export function LiveMonitor() {
   const peakRef = useRef(0);
   const [, setTick] = useState(0);
 
+  // Свежий уровень всегда в ref: сэмплирование не зависит от частоты ре-рендеров движка
+  const levelRef = useRef(0);
+  levelRef.current = mic.level;
+
   useEffect(() => {
     if (!isRecording) {
       histRef.current = [];
@@ -40,12 +44,18 @@ export function LiveMonitor() {
       setTick((x) => x + 1);
       return;
     }
-    const v = mic.level;
-    const hist = histRef.current;
-    hist.push(v);
-    if (hist.length > HIST_CAP) hist.splice(0, hist.length - HIST_CAP);
-    peakRef.current = Math.max(peakRef.current * 0.94, v);
-  }, [isRecording, mic.level]);
+    // Собственный тикер: волна и пик-метр двигаются даже если движок
+    // обновляет состояние реже или уровень не меняется между опросами
+    const id = setInterval(() => {
+      const v = levelRef.current;
+      const hist = histRef.current;
+      hist.push(v);
+      if (hist.length > HIST_CAP) hist.splice(0, hist.length - HIST_CAP);
+      peakRef.current = Math.max(peakRef.current * 0.94, v);
+      setTick((x) => x + 1);
+    }, 100);
+    return () => clearInterval(id);
+  }, [isRecording]);
 
   useEffect(() => {
     if (isRecording) {
@@ -88,7 +98,7 @@ export function LiveMonitor() {
     } else {
       const started = await mic.start('m4a');
       if (started) {
-        rec.startRecording('mic', 'Live Monitor', '#58A6FF');
+        rec.startRecording('mic', t('studio.liveMonitor'), '#58A6FF');
       } else if (mic.error) {
         showAlert(t('common.error'), mic.error);
       }
