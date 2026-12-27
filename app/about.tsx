@@ -8,6 +8,8 @@ import { useAlert } from '@/template';
 import { useLanguage } from '@/hooks/useLanguage';
 
 const APP_VERSION = '1.0.0';
+// Почта обратной связи: заменяется на личную почту владельца (одна строка).
+const FEEDBACK_EMAIL = 'feedback@spectrai.app';
 const BUILD_NUMBER = '2026.05.30.001';
 
 export default function AboutScreen() {
@@ -25,16 +27,10 @@ export default function AboutScreen() {
         {
           text: t('about.email'),
           onPress: () =>
-            Linking.openURL('mailto:feedback@spectrai.app?subject=SpectrAI Feedback v' + APP_VERSION),
+            Linking.openURL(`mailto:${FEEDBACK_EMAIL}?subject=SpectrAI Feedback v` + APP_VERSION),
         },
       ]
     );
-  };
-
-  const handleLink = (url: string) => {
-    Linking.openURL(url).catch(() => {
-      showAlert(t('about.linkErrorTitle'), t('about.linkErrorMsg'));
-    });
   };
 
   return (
@@ -104,28 +100,28 @@ export default function AboutScreen() {
               icon="security"
               label={t('about.privacyPolicy')}
               description={t('about.privacyPolicyDesc')}
-              onPress={() => handleLink('https://spectrai.app/privacy')}
+              onPress={() => router.push('/privacy-policy')}
             />
             <View style={styles.divider} />
             <LinkRow
               icon="description"
               label={t('about.terms')}
               description={t('about.termsDesc')}
-              onPress={() => handleLink('https://spectrai.app/terms')}
+              onPress={() => router.push('/terms-of-use')}
             />
             <View style={styles.divider} />
             <LinkRow
               icon="source"
               label={t('about.licenses')}
               description={t('about.licensesDesc')}
-              onPress={() => handleLink('https://spectrai.app/licenses')}
+              onPress={() => router.push('/licenses')}
             />
             <View style={styles.divider} />
             <LinkRow
               icon="storage"
               label={t('about.dataProc')}
               description={t('about.dataProcDesc')}
-              onPress={() => handleLink('https://spectrai.app/data')}
+              onPress={() => router.push('/data-processing')}
             />
           </View>
         </View>
