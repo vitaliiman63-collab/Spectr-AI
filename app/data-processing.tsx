@@ -9,7 +9,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 const { TITLE_RU, TITLE_EN, SECTIONS_RU, SECTIONS_EN, FEEDBACK_EMAIL } = {
   TITLE_RU: 'Обработка данных',
   TITLE_EN: 'Data Processing',
-  FEEDBACK_EMAIL: 'feedback@spectrai.app',
+  FEEDBACK_EMAIL: 'vitaliiman@mail.ru',
   SECTIONS_RU: [
     { icon: 'storage', title: 'ЧТО ХРАНИТСЯ ЛОКАЛЬНО', items: [
       'Записи (аудио-файлы) — в папках приложения.',
