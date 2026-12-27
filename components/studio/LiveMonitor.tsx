@@ -1,11 +1,21 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { Svg, Rect, Line, Text as SvgText } from 'react-native-svg';
 import { MaterialIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useRecordingSessions } from '@/hooks/useRecordingSessions';
 import { useAudioRecorder } from '@/hooks/useAudioRecorder';
 import { useAlert } from '@/template';
+
+// ---- Монитор реального времени ----
+// Данные честные: ровно то, что отдаёт движок записи (метринг микрофона в дБ,
+// раз в 90 мс). Сырых сэмплов expo-audio не даёт, поэтому частотный спектр
+// не рисуем — вместо заглушки со случайными цветами показываем реальную
+// историю сигнала (живую волну) и пик-метр с dB-шкалой.
+const METER_FLOOR_DB = -55; // тот же порог тишины, что и в движке записи
+const WAVE_H = 150;
+const HIST_CAP = 400; // ~36 секунд истории в памяти
 
 export function LiveMonitor() {
   const { t } = useLanguage();
@@ -17,8 +27,25 @@ export function LiveMonitor() {
 
   const isRecording = rec.isRecording;
 
-  // Реальный уровень микрофона 0..1 (метринг) из глобального движка записи.
-  const levelPercent = isRecording ? Math.max(2, Math.round(mic.level * 100)) : 4;
+  // История уровней (0..1) и пик с медленным спадом — обновляются на каждый
+  // опрос движка (~90 мс), поэтому волна и метр движутся в такт звуку.
+  const histRef = useRef<number[]>([]);
+  const peakRef = useRef(0);
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    if (!isRecording) {
+      histRef.current = [];
+      peakRef.current = 0;
+      setTick((x) => x + 1);
+      return;
+    }
+    const v = mic.level;
+    const hist = histRef.current;
+    hist.push(v);
+    if (hist.length > HIST_CAP) hist.splice(0, hist.length - HIST_CAP);
+    peakRef.current = Math.max(peakRef.current * 0.94, v);
+  }, [isRecording, mic.level]);
 
   useEffect(() => {
     if (isRecording) {
@@ -68,6 +95,14 @@ export function LiveMonitor() {
     }
   };
 
+  const level = isRecording ? mic.level : 0;
+  const peak = isRecording ? peakRef.current : 0;
+  const dbText = !isRecording
+    ? '--'
+    : level <= 0.02
+      ? `−∞ ${t('studio.monitorDb')}`
+      : `-${(METER_FLOOR_DB * (1 - level)).toFixed(1)} ${t('studio.monitorDb')}`;
+
   return (
     <View style={styles.container}>
       <View style={styles.header}>
@@ -76,6 +111,9 @@ export function LiveMonitor() {
           <Text style={styles.title}>{t('studio.liveMonitor')}</Text>
         </View>
         <View style={styles.headerRight}>
+          <View style={styles.dbChip}>
+            <Text style={styles.dbText}>{dbText}</Text>
+          </View>
           {isRecording ? (
             <View style={styles.recBadge}>
               <View style={styles.recDot} />
@@ -83,17 +121,6 @@ export function LiveMonitor() {
             </View>
           ) : null}
           <Text style={styles.timer}>{formatTime(timer)}</Text>
-        </View>
-      </View>
-
-      <View style={styles.spectrogram}>
-        <SpectrogramPlaceholder isActive={isRecording} />
-        <View style={styles.freqLabels}>
-          <Text style={styles.freqLabel}>8k</Text>
-          <Text style={styles.freqLabel}>4k</Text>
-          <Text style={styles.freqLabel}>2k</Text>
-          <Text style={styles.freqLabel}>500</Text>
-          <Text style={styles.freqLabel}>Hz</Text>
         </View>
       </View>
 
@@ -106,36 +133,17 @@ export function LiveMonitor() {
         </View>
       ) : null}
 
-      <View style={styles.levelSection}>
-        <Text style={styles.levelLabel}>{t('studio.inputLevel')}</Text>
-        <View style={styles.levelBarContainer}>
-          <View style={styles.levelBar}>
-            <View
-              style={[
-                styles.levelFill,
-                {
-                  width: `${levelPercent}%`,
-                  backgroundColor: isRecording ? colors.signalActive : colors.textMuted,
-                },
-              ]}
-            />
-          </View>
-          <View style={styles.levelBar}>
-            <View
-              style={[
-                styles.levelFill,
-                {
-                  width: `${isRecording ? levelPercent : 3}%`,
-                  backgroundColor: isRecording ? colors.signalActive : colors.textMuted,
-                },
-              ]}
-            />
-          </View>
+      <View style={styles.visualRow}>
+        <View style={styles.waveArea}>
+          <MonitorWave histRef={histRef} isRecording={isRecording} idleLabel={t('studio.monitorIdle')} />
         </View>
-        <View style={styles.channelLabels}>
-          <Text style={styles.channelLabel}>L</Text>
-          <Text style={styles.channelLabel}>R</Text>
+        <View style={styles.meterCol}>
+          <PeakMeter level={level} peak={peak} />
         </View>
+      </View>
+      <View style={styles.visualFooter}>
+        <Text style={styles.footerLabel}>{t('studio.monitorWindow')}</Text>
+        <Text style={styles.footerLabel}>{t('studio.inputLevel')} · {t('studio.monitorPeak')}</Text>
       </View>
 
       <View style={styles.aiStatus}>
@@ -159,62 +167,114 @@ export function LiveMonitor() {
   );
 }
 
-function SpectrogramPlaceholder({ isActive }: { isActive: boolean }) {
-  const [columns, setColumns] = useState<number[][]>([]);
+// ---- Живая волна: реальная история уровней, новее — правее ----
+function MonitorWave({
+  histRef,
+  isRecording,
+  idleLabel,
+}: {
+  histRef: React.MutableRefObject<number[]>;
+  isRecording: boolean;
+  idleLabel: string;
+}) {
+  const [w, setW] = useState(0);
+  const onLayout = (e: { nativeEvent: { layout: { width: number } } }) =>
+    setW(e.nativeEvent.layout.width);
 
-  useEffect(() => {
-    const generateColumn = () => {
-      const col: number[] = [];
-      for (let i = 0; i < 20; i++) {
-        const baseIntensity = isActive ? Math.random() * 0.6 + 0.1 : 0.05;
-        const freqWeight = 1 - (i / 20) * 0.7;
-        col.push(baseIntensity * freqWeight);
-      }
-      return col;
-    };
+  const centerY = WAVE_H / 2;
+  const maxHalf = WAVE_H / 2 - 8;
 
-    const interval = setInterval(() => {
-      setColumns((prev) => {
-        const newCols = [...prev, generateColumn()];
-        if (newCols.length > 30) {
-          return newCols.slice(-30);
-        }
-        return newCols;
-      });
-    }, isActive ? 200 : 800);
+  if (w < 40) {
+    return <View style={styles.wavePlaceholder} onLayout={onLayout} />;
+  }
 
-    return () => clearInterval(interval);
-  }, [isActive]);
+  const N = Math.max(50, Math.min(140, Math.floor(w / 4)));
+  const barW = w / N;
+  const hist = histRef.current;
+  const vals = hist.slice(Math.max(0, hist.length - N));
+  const pad = N - vals.length;
+
+  const rects: React.ReactNode[] = [];
+  for (let i = 0; i < N; i++) {
+    const idx = i - pad;
+    const v = idx >= 0 ? vals[idx] : 0;
+    if (v <= 0.02) continue;
+    const h = Math.max(2, v * maxHalf);
+    const x = i * barW;
+    const color =
+      v >= 0.88 ? '#E36262' : v >= 0.62 ? '#F0D030' : v >= 0.06 ? '#58A6FF' : '#3B4753';
+    const opacity = Math.min(1, 0.5 + v);
+    rects.push(
+      <Rect
+        key={i}
+        x={x + 0.5}
+        y={centerY - h}
+        width={Math.max(1, barW - 1.5)}
+        height={h * 2}
+        fill={color}
+        opacity={opacity}
+        rx={1}
+      />
+    );
+  }
 
   return (
-    <View style={styles.spectrogramCanvas}>
-      {columns.map((col, colIdx) => (
-        <View key={colIdx} style={styles.spectrogramColumn}>
-          {col.map((intensity, rowIdx) => (
-            <View
-              key={rowIdx}
-              style={[
-                styles.spectrogramCell,
-                {
-                  backgroundColor: getSpectrogramColor(intensity, isActive),
-                  opacity: intensity > 0.01 ? 1 : 0.3,
-                },
-              ]}
-            />
-          ))}
+    <View style={{ flex: 1, height: WAVE_H }} onLayout={onLayout}>
+      <Svg width={w} height={WAVE_H}>
+        <Line x1={0} y1={centerY} x2={w} y2={centerY} stroke="#E6EDF3" strokeWidth={1} opacity={0.25} />
+        <Line x1={0} y1={centerY - maxHalf * 0.55} x2={w} y2={centerY - maxHalf * 0.55}
+          stroke={colors.surfaceBorder} strokeWidth={1} strokeDasharray="3 5" />
+        <Line x1={0} y1={centerY + maxHalf * 0.55} x2={w} y2={centerY + maxHalf * 0.55}
+          stroke={colors.surfaceBorder} strokeWidth={1} strokeDasharray="3 5" />
+        {rects}
+      </Svg>
+      {!isRecording ? (
+        <View style={styles.idleOverlay} pointerEvents="none">
+          <Text style={styles.idleText}>{idleLabel}</Text>
         </View>
-      ))}
+      ) : null}
     </View>
   );
 }
 
-function getSpectrogramColor(intensity: number, isActive: boolean): string {
-  if (!isActive) return colors.surfaceElevated;
-  if (intensity > 0.5) return colors.accentPrimary;
-  if (intensity > 0.35) return '#1F6FEB';
-  if (intensity > 0.2) return '#0E4A8A';
-  if (intensity > 0.1) return '#0D2D5C';
-  return colors.surfaceElevated;
+// ---- Пик-метр: LED-сегменты, пиковый маркер, dB-шкала ----
+function PeakMeter({ level, peak }: { level: number; peak: number }) {
+  const SEG = 20;
+  const GAP = 2;
+  const TRACK_W = 14;
+  const segH = (WAVE_H - (SEG - 1) * GAP) / SEG;
+  const lit = Math.round(level * SEG);
+
+  const segs: React.ReactNode[] = [];
+  for (let s = 0; s < SEG; s++) {
+    const y = WAVE_H - (s + 1) * segH - s * GAP;
+    const color = s < 12 ? '#58A6FF' : s < 17 ? '#F0D030' : '#E36262';
+    segs.push(
+      <Rect key={s} x={0} y={y} width={TRACK_W} height={segH}
+        fill={color} opacity={s < lit ? 1 : 0.14} rx={1.5} />
+    );
+  }
+
+  const peakY = WAVE_H - peak * WAVE_H;
+  const dbMarks = [0, -20, -40];
+  const labels = dbMarks.map((db) => {
+    const y = (-db / METER_FLOOR_DB) * WAVE_H;
+    const clamped = Math.max(7, Math.min(WAVE_H - 1, y + 2.5));
+    return <SvgText key={db} x={TRACK_W + 6} y={clamped} fill={colors.textMuted} fontSize={7.5} fontFamily="monospace">{String(db)}</SvgText>;
+  });
+
+  return (
+    <View style={{ width: 38, height: WAVE_H }}>
+      <Svg width={38} height={WAVE_H}>
+        {segs}
+        {peak > 0.03 ? (
+          <Rect x={-3} y={Math.max(0, Math.min(WAVE_H - 2, peakY - 1))} width={TRACK_W + 6} height={2}
+            fill="#E6EDF3" opacity={0.9} rx={1} />
+        ) : null}
+        {labels}
+      </Svg>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -229,6 +289,11 @@ const styles = StyleSheet.create({
   headerLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   title: { color: colors.textSecondary, fontSize: 11, fontWeight: '700', letterSpacing: 1.2 },
+  dbChip: {
+    backgroundColor: colors.background, borderWidth: 1, borderColor: colors.surfaceBorder,
+    paddingHorizontal: 7, paddingVertical: 3, borderRadius: 4,
+  },
+  dbText: { color: colors.textPrimary, fontSize: 10, fontFamily: 'monospace', fontWeight: '600' },
   recBadge: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
     backgroundColor: 'rgba(248, 81, 73, 0.15)',
@@ -251,25 +316,25 @@ const styles = StyleSheet.create({
   },
   sourceBadgeDot: { width: 6, height: 6, borderRadius: 3 },
   sourceBadgeText: { fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
-  spectrogram: {
-    flexDirection: 'row', marginBottom: spacing.md, height: 140,
+  visualRow: {
+    flexDirection: 'row', marginBottom: spacing.xs, height: WAVE_H,
     backgroundColor: colors.background, borderRadius: borderRadius.sm, overflow: 'hidden',
   },
-  spectrogramCanvas: { flex: 1, flexDirection: 'row', alignItems: 'stretch', padding: 2, gap: 1 },
-  spectrogramColumn: { flex: 1, flexDirection: 'column', gap: 1 },
-  spectrogramCell: { flex: 1, borderRadius: 1 },
-  freqLabels: {
-    width: 28, justifyContent: 'space-between',
-    paddingVertical: 4, paddingRight: 4, alignItems: 'flex-end',
+  waveArea: { flex: 1 },
+  wavePlaceholder: { flex: 1, height: WAVE_H },
+  meterCol: {
+    width: 38, alignItems: 'flex-start', justifyContent: 'center',
+    paddingLeft: 4, borderLeftWidth: 1, borderLeftColor: colors.surfaceBorder,
   },
-  freqLabel: { color: colors.textMuted, fontSize: 8, fontFamily: 'monospace' },
-  levelSection: { marginBottom: spacing.md },
-  levelLabel: { color: colors.textSecondary, fontSize: 11, fontWeight: '500', marginBottom: spacing.xs },
-  levelBarContainer: { gap: 3 },
-  levelBar: { height: 4, backgroundColor: colors.surfaceElevated, borderRadius: 2, overflow: 'hidden' },
-  levelFill: { height: 4, borderRadius: 2 },
-  channelLabels: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 2 },
-  channelLabel: { color: colors.textMuted, fontSize: 9, fontFamily: 'monospace' },
+  visualFooter: {
+    flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.md,
+  },
+  footerLabel: { color: colors.textMuted, fontSize: 8.5, fontFamily: 'monospace' },
+  idleOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  idleText: { color: colors.textMuted, fontSize: 12, fontWeight: '600' },
   aiStatus: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
     backgroundColor: 'rgba(210, 153, 34, 0.08)',
