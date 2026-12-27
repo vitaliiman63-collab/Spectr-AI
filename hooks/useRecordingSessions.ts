@@ -114,7 +114,7 @@ export function useRecordingSessions() {
       (source: string, label?: string, color?: string) => startRecording(source, label, color),
       []
     ),
-    stopRecording: useCallback(() => stopRecording(), []),
+    stopRecording: useCallback((audioUri?: string) => stopRecording(audioUri), []),
     deleteSession: useCallback((id: string) => deleteUserSession(id), []),
     deleteSessions: useCallback((ids: Set<string>) => deleteUserSessions(ids), []),
   };
