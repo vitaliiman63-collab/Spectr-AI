@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v6 · 27.12.2026';
+const GUIDE_VERSION = 'v7 · 27.12.2026';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -35,7 +35,7 @@ const GUIDE_RU: GuideSection[] = [
     color: '#3FB950',
     title: 'ЗАПИСЬ И ОСТАНОВКА',
     items: [
-      'Во время записи на главном экране виден живой уровень сигнала — полоса двигается от звука.',
+      'Во время записи монитор показывает живую волну сигнала за последние секунды и пик-метр с уровнем в дБ.',
       'Нажми «Стоп» — запись сохранится и появится в разделе «Аудио» → «Библиотека».',
       'Если уровень не двигается — проверь, что микрофон не занят другим приложением.',
     ],
@@ -141,7 +141,7 @@ const GUIDE_EN: GuideSection[] = [
     color: '#3FB950',
     title: 'RECORDING AND STOP',
     items: [
-      'While recording, the Home tab shows a live signal level — the bar moves with sound.',
+      'While recording, the monitor shows a live waveform of the last seconds and a peak meter with the level in dB.',
       'Press Stop — the recording is saved and appears in Audio → Library.',
       'If the level does not move, check that the microphone is not used by another app.',
     ],
