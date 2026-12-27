@@ -128,6 +128,20 @@ export default function LibraryScreen() {
     });
   };
 
+  const handleQuickDelete = (session: Session) => {
+    showAlert(t('library.deleteTitle'), t('library.deleteMsg', { count: 1 }), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('common.delete'),
+        style: 'destructive',
+        onPress: () => {
+          rec.deleteSessions([session.id]);
+          showAlert(t('library.deletedTitle'), t('library.deletedMsg', { count: 1 }));
+        },
+      },
+    ]);
+  };
+
   const handleExportSession = (session: Session) => {
     router.push({
       pathname: '/export',
@@ -171,6 +185,13 @@ export default function LibraryScreen() {
               <Text style={styles.cardTitle} numberOfLines={1}>{item.title}</Text>
               {!selectMode ? (
                 <View style={styles.cardActions}>
+                  <Pressable
+                    onPress={(e) => { e.stopPropagation(); handleQuickDelete(item); }}
+                    hitSlop={8}
+                    style={styles.exportIconButton}
+                  >
+                    <MaterialIcons name="delete-outline" size={18} color={colors.accentPrimary} />
+                  </Pressable>
                   <Pressable
                     onPress={(e) => { e.stopPropagation(); handleExportSession(item); }}
                     hitSlop={8}
