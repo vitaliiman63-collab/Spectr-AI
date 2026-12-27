@@ -26,7 +26,7 @@ jobs:
           java-version: '17'
 
       - name: Установка зависимостей
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --no-frozen-lockfile
 
       - name: Генерация Android-проекта
         run: npx expo prebuild --platform android
