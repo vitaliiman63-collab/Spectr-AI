@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v2 · 27.12.2026';
+const GUIDE_VERSION = 'v3 · 27.12.2026';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -63,6 +63,7 @@ const GUIDE_RU: GuideSection[] = [
       'Иконка «корзина» на карточке — удалить эту запись. Приложение спросит подтверждение — случайное удаление невозможно.',
       '«Выбрать» (вверху) — отметить несколько записей и удалить их одним действием.',
       'Долгое нажатие на карточку тоже включает режим выбора.',
+      'Записи сохраняются между запусками приложения — не пропадут после перезапуска.',
     ],
   },
   {
@@ -166,6 +167,7 @@ const GUIDE_EN: GuideSection[] = [
       'The trash icon on a card deletes that recording. The app asks for confirmation — accidental deletion is impossible.',
       'Select (top) — mark several recordings and delete them in one action.',
       'Long-press on a card also enables selection mode.',
+      'Recordings survive app restarts — they are saved between launches.',
     ],
   },
   {
