@@ -9,7 +9,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 const { TITLE_RU, TITLE_EN, SECTIONS_RU, SECTIONS_EN, FEEDBACK_EMAIL } = {
   TITLE_RU: 'Условия использования',
   TITLE_EN: 'Terms of Use',
-  FEEDBACK_EMAIL: 'feedback@spectrai.app',
+  FEEDBACK_EMAIL: 'vitaliiman@mail.ru',
   SECTIONS_RU: [
     { icon: 'radio-button-checked', title: 'НАЗНАЧЕНИЕ', items: [
       'SpectrAI — исследовательский и образовательный инструмент для энтузиастов: анализ звука, запись, ИИ-обработка.',
