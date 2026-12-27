@@ -1,70 +1,188 @@
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { useLanguage } from '@/hooks/useLanguage';
 
-const { TITLE_RU, TITLE_EN, SECTIONS_RU, SECTIONS_EN, FEEDBACK_EMAIL } = {
-  TITLE_RU: 'Политика конфиденциальности',
-  TITLE_EN: 'Privacy Policy',
-  FEEDBACK_EMAIL: 'vitaliiman@mail.ru',
-  SECTIONS_RU: [
-    { icon: 'lock', title: 'ГЛАВНОЕ', items: [
-      'Все записи и результаты хранятся только на твоём устройстве.',
-      'Приложение не собирает и не передаёт персональные данные, не требует аккаунта.',
-      'Ничего не отправляется в интернет без твоего явного действия.',
-    ]},
-    { icon: 'mic', title: 'ЧТО ОБРАБАТЫВАЕТСЯ И ГДЕ ХРАНИТСЯ', items: [
-      'Аудио-записи — в файлах приложения на устройстве.',
-      'Уровни сигнала, шаблоны эффектов и настройки — в локальном хранилище (AsyncStorage).',
-      'Фото для Фото-AI — в файлах приложения на устройстве.',
-      'Удаление приложения удаляет и всё это.',
-    ]},
-    { icon: 'cloud', title: 'КОГДА ЧТО-ТО УХОДИТ С УСТРОЙСТВА', items: [
-      'Только по твоему явному действию: отправка письма обратной связи, экспорт файла, подключение к серверу.',
-      'Сервер-обработка подключается только к серверу, который настроил ты сам, и обменивается только тем, что ты выбрал.',
-      'Аналитики, рекламы и трекеров в приложении нет.',
-    ]},
-    { icon: 'gavel', title: 'ОТВЕТСТВЕННОСТЬ', items: [
-      'Приложение предоставляется «как есть», без гарантий.',
-      'Результаты ИИ могут быть ошибочными; не используй их как медицинские, юридические или судебные данные.',
-      'Ответственность за законность записи чужой речи и за соблюдение законов твоей страны — на пользователе.',
-    ]},
-  ],
-  SECTIONS_EN: [
-    { icon: 'lock', title: 'ESSENTIALS', items: [
-      'All recordings and results are stored only on your device.',
-      'The app collects and shares no personal data and requires no account.',
-      'Nothing is sent to the internet without your explicit action.',
-    ]},
-    { icon: 'mic', title: 'WHAT IS PROCESSED AND WHERE IT LIVES', items: [
-      'Audio recordings — in app files on the device.',
-      'Signal levels, effect templates and settings — in local storage (AsyncStorage).',
-      'Photos for Photo AI — in app files on the device.',
-      'Removing the app removes all of this.',
-    ]},
-    { icon: 'cloud', title: 'WHEN DATA LEAVES THE DEVICE', items: [
-      'Only by your explicit action: sending a feedback email, exporting a file, connecting to the server.',
-      'Server processing connects only to the server you configured and exchanges only what you selected.',
-      'No analytics, ads or trackers are embedded.',
-    ]},
-    { icon: 'gavel', title: 'LIABILITY', items: [
-      'The app is provided "as is", without warranties.',
-      'AI results can be wrong; do not use them as medical, legal or forensic data.',
-      'The user is responsible for the legality of recording other people and for following local laws.',
-    ]},
-  ],
+// Все юридические экраны собраны в один маршрут /privacy-policy с параметром page.
+// Причина: превью OnSpace регистрирует маршруты один раз при старте и не подхватывает
+// новые файлы — а этот маршрут существовал в шаблоне с самого начала.
+const FEEDBACK_EMAIL = 'vitaliiman@mail.ru';
+
+type Section = { icon: string; title: string; items: string[] };
+type PageData = { titleRu: string; titleEn: string; sectionsRu: Section[]; sectionsEn: Section[] };
+
+const PAGES: Record<string, PageData> = {
+  privacy: {
+    titleRu: 'Политика конфиденциальности',
+    titleEn: 'Privacy Policy',
+    sectionsRu: [
+      { icon: 'lock', title: 'ГЛАВНОЕ', items: [
+        'Все записи и результаты хранятся только на твоём устройстве.',
+        'Приложение не собирает и не передаёт персональные данные, не требует аккаунта.',
+        'Ничего не отправляется в интернет без твоего явного действия.',
+      ]},
+      { icon: 'mic', title: 'ЧТО ОБРАБАТЫВАЕТСЯ И ГДЕ ХРАНИТСЯ', items: [
+        'Аудио-записи — в файлах приложения на устройстве.',
+        'Уровни сигнала, шаблоны эффектов и настройки — в локальном хранилище (AsyncStorage).',
+        'Фото для Фото-AI — в файлах приложения на устройстве.',
+        'Удаление приложения удаляет и всё это.',
+      ]},
+      { icon: 'cloud', title: 'КОГДА ЧТО-ТО УХОДИТ С УСТРОЙСТВА', items: [
+        'Только по твоему явному действию: отправка письма обратной связи, экспорт файла, подключение к серверу.',
+        'Сервер-обработка подключается только к серверу, который настроил ты сам, и обменивается только тем, что ты выбрал.',
+        'Аналитики, рекламы и трекеров в приложении нет.',
+      ]},
+      { icon: 'gavel', title: 'ОТВЕТСТВЕННОСТЬ', items: [
+        'Приложение предоставляется «как есть», без гарантий.',
+        'Результаты ИИ могут быть ошибочными; не используй их как медицинские, юридические или судебные данные.',
+        'Ответственность за законность записи чужой речи и за соблюдение законов твоей страны — на пользователе.',
+      ]},
+    ],
+    sectionsEn: [
+      { icon: 'lock', title: 'ESSENTIALS', items: [
+        'All recordings and results are stored only on your device.',
+        'The app collects and shares no personal data and requires no account.',
+        'Nothing is sent to the internet without your explicit action.',
+      ]},
+      { icon: 'mic', title: 'WHAT IS PROCESSED AND WHERE IT LIVES', items: [
+        'Audio recordings — in app files on the device.',
+        'Signal levels, effect templates and settings — in local storage (AsyncStorage).',
+        'Photos for Photo AI — in app files on the device.',
+        'Removing the app removes all of this.',
+      ]},
+      { icon: 'cloud', title: 'WHEN DATA LEAVES THE DEVICE', items: [
+        'Only by your explicit action: sending a feedback email, exporting a file, connecting to the server.',
+        'Server processing connects only to the server you configured and exchanges only what you selected.',
+        'No analytics, ads or trackers are embedded.',
+      ]},
+      { icon: 'gavel', title: 'LIABILITY', items: [
+        'The app is provided "as is", without warranties.',
+        'AI results can be wrong; do not use them as medical, legal or forensic data.',
+        'The user is responsible for the legality of recording other people and for following local laws.',
+      ]},
+    ],
+  },
+  terms: {
+    titleRu: 'Условия использования',
+    titleEn: 'Terms of Use',
+    sectionsRu: [
+      { icon: 'radio-button-checked', title: 'НАЗНАЧЕНИЕ', items: [
+        'SpectrAI — исследовательский и образовательный инструмент для энтузиастов: анализ звука, запись, ИИ-обработка.',
+        'Приложение не является медицинским, юридическим, судебным или охранным прибором.',
+      ]},
+      { icon: 'warning', title: 'ИСПОЛЬЗОВАНИЕ «КАК ЕСТЬ»', items: [
+        'Приложение предоставляется без гарантий; в пределах, допускаемых законом, автор не отвечает за убытки от его использования.',
+        'Результаты обработки ИИ — гипотезы, а не факты: проверяй их самостоятельно.',
+      ]},
+      { icon: 'group', title: 'ЗАПИСЬ ДРУГИХ ЛЮДЕЙ', items: [
+        'Не записывай чужую речь там, где это требует согласия или запрещено законом.',
+        'За законность записи и использования материалов отвечает пользователь.',
+      ]},
+      { icon: 'person', title: 'ПРАВА НА ИСПОЛЬЗОВАНИЕ', items: [
+        'Личное некоммерческое использование — свободно.',
+        'Передавая копии другим, передавай вместе с ними этот текст об условиях.',
+      ]},
+    ],
+    sectionsEn: [
+      { icon: 'radio-button-checked', title: 'PURPOSE', items: [
+        'SpectrAI is a research and education tool for enthusiasts: audio analysis, recording, AI processing.',
+        'The app is not a medical, legal, forensic or security instrument.',
+      ]},
+      { icon: 'warning', title: 'AS-IS USE', items: [
+        'The app is provided without warranties; to the extent permitted by law, the author is not liable for losses from its use.',
+        'AI results are hypotheses, not facts: verify them yourself.',
+      ]},
+      { icon: 'group', title: 'RECORDING OTHER PEOPLE', items: [
+        'Do not record other people where their consent is required or recording is prohibited by law.',
+        'The user is responsible for the legality of recording and using the material.',
+      ]},
+      { icon: 'person', title: 'USAGE RIGHTS', items: [
+        'Personal non-commercial use is free.',
+        'When sharing copies with others, share these terms with them.',
+      ]},
+    ],
+  },
+  licenses: {
+    titleRu: 'Лицензии',
+    titleEn: 'Licenses',
+    sectionsRu: [
+      { icon: 'source', title: 'ОТКРЫТЫЕ КОМПОНЕНТЫ', items: [
+        'Приложение собрано на свободных технологиях: React Native, Expo SDK, TypeScript.',
+        'Модули: expo-av, expo-audio, expo-router, react-native-svg, AsyncStorage, Supabase JS, expo-clipboard.',
+        'Все они публикуются под свободными лицензиями (MIT, Apache 2.0 и подобные).',
+        'Полные тексты лицензий — в репозиториях соответствующих проектов.',
+      ]},
+      { icon: 'volunteer-activism', title: 'БЛАГОДАРНОСТИ', items: [
+        'Спасибо сообществам React Native, Expo и Supabase за инструменты.',
+      ]},
+    ],
+    sectionsEn: [
+      { icon: 'source', title: 'OPEN COMPONENTS', items: [
+        'The app is built on free technologies: React Native, Expo SDK, TypeScript.',
+        'Modules: expo-av, expo-audio, expo-router, react-native-svg, AsyncStorage, Supabase JS, expo-clipboard.',
+        'All are published under free licenses (MIT, Apache 2.0 and similar).',
+        'Full license texts are available in the repositories of those projects.',
+      ]},
+      { icon: 'volunteer-activism', title: 'CREDITS', items: [
+        'Thanks to the React Native, Expo and Supabase communities for their tools.',
+      ]},
+    ],
+  },
+  data: {
+    titleRu: 'Обработка данных',
+    titleEn: 'Data Processing',
+    sectionsRu: [
+      { icon: 'storage', title: 'ЧТО ХРАНИТСЯ ЛОКАЛЬНО', items: [
+        'Записи (аудио-файлы) — в папках приложения.',
+        'Уровни сигнала записей — в локальном хранилище (нужны для реальной волны в редакторе).',
+        'Шаблоны цепочек эффектов, настройки языка и экспорта — там же.',
+        'Ни один из этих файлов не покидает устройство сам по себе.',
+      ]},
+      { icon: 'block', title: 'ЧЕГО НЕТ', items: [
+        'Аккаунтов, логинов и паролей.',
+        'Аналитики, рекламы, телеметрии.',
+        'Копий твоих записей «в облаке» от имени приложения.',
+      ]},
+      { icon: 'cloud-upload', title: 'КОГДА ДАННЫЕ УХОДЯТ', items: [
+        'Экспорт файла — по твоей команде, в место, которое ты выберешь.',
+        'Письмо обратной связи — содержимое письма создаёшь ты, отправляет твоя почта.',
+        'Подключение к серверу — только к адресу, который настроил ты, и только выбранные данные.',
+      ]},
+    ],
+    sectionsEn: [
+      { icon: 'storage', title: 'WHAT IS STORED LOCALLY', items: [
+        'Recordings (audio files) — in app folders.',
+        'Recording signal levels — in local storage (needed for the real waveform in the editor).',
+        'Effect chain templates, language and export settings — in the same place.',
+        'None of these files leaves the device by itself.',
+      ]},
+      { icon: 'block', title: 'WHAT DOES NOT EXIST', items: [
+        'Accounts, logins or passwords.',
+        'Analytics, ads or telemetry.',
+        'Cloud copies of your recordings made by the app.',
+      ]},
+      { icon: 'cloud-upload', title: 'WHEN DATA LEAVES', items: [
+        'File export — on your command, to a place you choose.',
+        'Feedback email — you compose the content, your mail app sends it.',
+        'Server connection — only to the address you configured, only with the selected data.',
+      ]},
+    ],
+  },
 };
 
-export default function Screen() {
+export default function LegalScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { language } = useLanguage();
+  const params = useLocalSearchParams<{ page?: string }>();
+  const pageKey = typeof params.page === 'string' && PAGES[params.page] ? params.page : 'privacy';
+  const page = PAGES[pageKey];
   const isRu = language !== 'en';
-  const title = isRu ? TITLE_RU : TITLE_EN;
-  const sections = isRu ? SECTIONS_RU : SECTIONS_EN;
+  const title = isRu ? page.titleRu : page.titleEn;
+  const sections = isRu ? page.sectionsRu : page.sectionsEn;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -80,7 +198,7 @@ export default function Screen() {
         {sections.map((s, idx) => (
           <View key={idx} style={styles.card}>
             <View style={styles.cardHeader}>
-              <MaterialIcons name={s.icon} size={18} color="#58A6FF" />
+              <MaterialIcons name={s.icon as any} size={18} color="#58A6FF" />
               <Text style={styles.cardTitle}>{s.title}</Text>
             </View>
             {s.items.map((item, i) => (
