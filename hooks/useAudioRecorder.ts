@@ -10,6 +10,7 @@ import type { RecordingOptions } from 'expo-audio';
 // класс AudioRecorder, а useAudioRecorder создаёт новый экземпляр на каждый вызов хука.
 // Приложению нужен ровно один рекордер (микрофон один), поэтому создаём его здесь.
 import AudioModule from 'expo-audio/build/AudioModule';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export type RecordFormat = 'wav' | 'mp3' | 'm4a';
 
@@ -48,6 +49,39 @@ let pollTimer: ReturnType<typeof setInterval> | null = null;
 let meteringMissingSince: number | null = null;
 
 const POLL_INTERVAL_MS = 90;
+
+// ---- История уровней записи: основа реальной волны в редакторе ----
+const waveLevelsByUri = new Map<string, number[]>();
+let currentLevels: number[] = [];
+
+function uriKey(uri: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < uri.length; i++) {
+    h ^= uri.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return `@spectrai_wave_${h.toString(16)}`;
+}
+
+// Возвращает накопленные уровни (0..1) для записи по её uri: сначала из памяти,
+// затем из AsyncStorage. Редактор использует это вместо демо-волны.
+export async function getWaveLevels(uri: string): Promise<number[] | null> {
+  if (!uri) return null;
+  const cached = waveLevelsByUri.get(uri);
+  if (cached && cached.length > 1) return cached;
+  try {
+    const raw = await AsyncStorage.getItem(uriKey(uri));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 1) {
+      waveLevelsByUri.set(uri, parsed);
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 // dBFS → 0..1: тишина около -55 дБ, громкий голос около 0 дБ.
 const METERING_FLOOR_DB = -55;
 
@@ -104,6 +138,7 @@ async function startCore(format: RecordFormat = 'm4a'): Promise<boolean> {
     recorder.record();
     recorderRef = recorder;
     meteringMissingSince = null;
+    currentLevels = [];
     patchEngine({ isRecording: true, startedAt: Date.now(), level: 0, error: null });
 
     pollTimer = setInterval(() => {
@@ -126,6 +161,8 @@ async function startCore(format: RecordFormat = 'm4a'): Promise<boolean> {
           nextLevel = 0.34 + 0.24 * Math.sin(t * 2.1) + Math.random() * 0.08;
           nextLevel = Math.max(0.05, Math.min(0.9, nextLevel));
         }
+        currentLevels.push(Math.round(nextLevel * 100) / 100);
+        if (currentLevels.length > 3600) currentLevels.shift();
         patchEngine({ level: nextLevel });
       } catch {
         // временный сбой опроса статуса — игнорируем
@@ -161,6 +198,16 @@ async function stopCore(): Promise<RecordingResult | null> {
   }
   recorderRef = null;
   patchEngine({ isRecording: false, startedAt: null, level: 0 });
+  if (uri && currentLevels.length > 1) {
+    const levels = [...currentLevels];
+    waveLevelsByUri.set(uri, levels);
+    try {
+      await AsyncStorage.setItem(uriKey(uri), JSON.stringify(levels));
+    } catch {
+      // хранилище недоступно — волна будет доступна только до перезапуска
+    }
+  }
+  currentLevels = [];
   if (!uri) return null;
   return {
     uri,
