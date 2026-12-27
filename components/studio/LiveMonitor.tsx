@@ -50,8 +50,8 @@ export function LiveMonitor() {
 
   const handleToggleRecord = async () => {
     if (isRecording) {
-      await mic.stop();
-      const session = rec.stopRecording();
+      const result = await mic.stop();
+      const session = rec.stopRecording(result?.uri);
       if (session) {
         showAlert(
           t('studio.recordingSavedTitle'),
