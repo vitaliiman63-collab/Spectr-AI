@@ -1,3 +1,4 @@
+
 import React, { useMemo, useState, useRef, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, Pressable, PanResponder, LayoutChangeEvent, Animated } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -1070,6 +1071,7 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: 9,
     fontStyle: 'italic',
+    flex: 1,
   },
   overviewContainer: {
     height: OVERVIEW_HEIGHT,
@@ -1390,3 +1392,5 @@ const styles = StyleSheet.create({
   rulerRow: { height: 12, marginHorizontal: 2, marginBottom: 4 },
   rulerSvg: { flex: 1 },
 });
+
+

@@ -1,3 +1,4 @@
+
 // @ts-nocheck
 import React, { createContext, useContext, useState, ReactNode } from 'react';
 import { Platform, Alert } from 'react-native';
@@ -126,12 +127,19 @@ function WebAlertModal({ alertState, onButtonPress, onHide }: WebAlertModalProps
   // Determine button style
   const getButtonStyle = (button: AlertButton, index: number) => {
     const isLast = index === alertState.buttons.length - 1;
+    const count = alertState.buttons.length;
     const baseStyle = [styles.button];
-    
-    if (alertState.buttons.length > 1 && !isLast) {
+
+    // При 3+ кнопках раскладываем по две в ряд — иначе длинные подписи
+    // («Зеркально», «В конец») не помещаются и наезжают друг на друга.
+    if (count > 2) {
+      baseStyle.push({ flexBasis: '50%' });
+    }
+
+    if (count > 1 && !isLast) {
       baseStyle.push(styles.buttonWithBorder);
     }
-    
+
     return baseStyle;
   };
 
@@ -246,6 +254,7 @@ const styles = StyleSheet.create({
   },
   multiButtonContainer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
   },
   button: {
     paddingVertical: 17,
@@ -282,3 +291,4 @@ const styles = StyleSheet.create({
     letterSpacing: Platform.OS === 'ios' ? -0.24 : 0,
   },
 });
+

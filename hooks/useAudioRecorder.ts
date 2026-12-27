@@ -1,3 +1,4 @@
+
 import { useEffect, useState, useCallback } from 'react';
 import { Platform } from 'react-native';
 import {
@@ -33,6 +34,8 @@ interface EngineState {
   level: number; // 0..1 — реальный уровень микрофона (метринг)
   permission: PermissionState;
   error: string | null;
+  // Уровень внешнего сигнала (генератор на экране студии), 0..1; null — выключен
+  feed: number | null;
 }
 
 let engineState: EngineState = {
@@ -41,6 +44,7 @@ let engineState: EngineState = {
   level: 0,
   permission: 'unknown',
   error: null,
+  feed: null,
 };
 
 const engineListeners: Set<() => void> = new Set();
@@ -94,6 +98,13 @@ function patchEngine(patch: Partial<EngineState>) {
   notifyEngine();
 }
 
+// Генератор сигнала питает монитор напрямую: уровень 0..1, null — сигнал снят.
+export function patchFeed(level: number | null) {
+  const feed = level === null ? null : Math.max(0, Math.min(1, level));
+  if (engineState.feed === feed) return;
+  patchEngine({ feed });
+}
+
 function normalizeMetering(db: number | null | undefined): number {
   if (db == null || !Number.isFinite(db)) return 0;
   return Math.min(1, Math.max(0, (db - METERING_FLOOR_DB) / -METERING_FLOOR_DB));
@@ -113,6 +124,12 @@ async function requestPermissionCore(): Promise<boolean> {
 
 async function startCore(format: RecordFormat = 'm4a'): Promise<boolean> {
   if (engineState.isRecording) return true; // уже пишем — тот же микрофон
+  if (Platform.OS === 'web') {
+    // Браузер: expo-audio не поддерживает запись. Отдаём понятный код ошибки,
+    // интерфейс покажет человеческое пояснение вместо «start-failed».
+    patchEngine({ error: 'web-unsupported', isRecording: false, startedAt: null, level: 0 });
+    return false;
+  }
   if (engineState.permission !== 'granted') {
     const granted = await requestPermissionCore();
     if (!granted) {
@@ -246,9 +263,12 @@ export function useAudioRecorder() {
     level: engineState.level,
     permission: engineState.permission,
     error: engineState.error,
+    feed: engineState.feed,
     start,
     stop,
     requestPermission,
     platformSupported: Platform.OS !== 'web',
   };
 }
+
+

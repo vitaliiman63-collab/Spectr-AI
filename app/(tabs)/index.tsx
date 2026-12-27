@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, Dimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -104,6 +105,13 @@ export default function StudioScreen() {
     }
   };
 
+  const micErrorText = (err: string | null) =>
+    err === 'permission'
+      ? t('studio.permissionDeniedMsg')
+      : err === 'web-unsupported'
+        ? t('studio.webNotSupportedMsg')
+        : (err ?? 'unknown');
+
   const handleRecord = async (src: 'mic' | 'aux') => {
     if (src === 'mic') {
       if (recordSource === 'mic') {
@@ -125,7 +133,7 @@ export default function StudioScreen() {
             t('studio.recordStoppedMsg', { dur })
           );
         } else {
-          showAlert(t('common.error'), micRecorder.error ?? 'unknown');
+          showAlert(t('common.error'), micErrorText(micRecorder.error));
         }
       } else if (recordSource === null && !rec.isRecording) {
         const started = await micRecorder.start('m4a');
@@ -141,7 +149,7 @@ export default function StudioScreen() {
         } else if (micRecorder.error === 'permission') {
           showAlert(t('studio.permissionDeniedTitle'), t('studio.permissionDeniedMsg'));
         } else {
-          showAlert(t('common.error'), micRecorder.error ?? 'unknown');
+          showAlert(t('common.error'), micErrorText(micRecorder.error));
         }
       }
     } else {
@@ -489,3 +497,5 @@ const styles = StyleSheet.create({
     fontFamily: 'monospace',
   },
 });
+
+

@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -861,7 +862,7 @@ export default function EditorScreen() {
         {!audioSourceUri || audioPlayer.error ? (
           <View style={styles.audioHintBanner}>
             <MaterialIcons name="info-outline" size={12} color={colors.accentPrimary} />
-            <Text style={styles.audioHintText} numberOfLines={2}>
+            <Text style={styles.audioHintText}>
               {audioPlayer.error ? t('editor.audioLoadErrorHint') : t('editor.audioMissingHint')}
             </Text>
             {audioPlayer.error && audioSourceUri ? (
@@ -1819,3 +1820,5 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 });
+
+

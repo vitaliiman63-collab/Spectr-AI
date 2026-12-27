@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Svg, Rect, Line, Text as SvgText } from 'react-native-svg';
@@ -26,6 +27,10 @@ export function LiveMonitor() {
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const isRecording = rec.isRecording;
+  // Генератор сигнала подаёт уровень напрямую в движок — монитор показывает
+  // его даже без записи с микрофона.
+  const feedLevel = mic.feed ?? 0;
+  const hasSignal = isRecording || feedLevel > 0;
 
   // История уровней (0..1) и пик с медленным спадом — обновляются на каждый
   // опрос движка (~90 мс), поэтому волна и метр движутся в такт звуку.
@@ -35,10 +40,10 @@ export function LiveMonitor() {
 
   // Свежий уровень всегда в ref: сэмплирование не зависит от частоты ре-рендеров движка
   const levelRef = useRef(0);
-  levelRef.current = mic.level;
+  levelRef.current = isRecording ? mic.level : feedLevel;
 
   useEffect(() => {
-    if (!isRecording) {
+    if (!hasSignal) {
       histRef.current = [];
       peakRef.current = 0;
       setTick((x) => x + 1);
@@ -55,7 +60,7 @@ export function LiveMonitor() {
       setTick((x) => x + 1);
     }, 100);
     return () => clearInterval(id);
-  }, [isRecording]);
+  }, [hasSignal]);
 
   useEffect(() => {
     if (isRecording) {
@@ -85,6 +90,13 @@ export function LiveMonitor() {
     return `${m}:${s}`;
   };
 
+  const micErrorText = (err: string | null) =>
+    err === 'permission'
+      ? t('studio.permissionDeniedMsg')
+      : err === 'web-unsupported'
+        ? t('studio.webNotSupportedMsg')
+        : (err ?? 'unknown');
+
   const handleToggleRecord = async () => {
     if (isRecording) {
       const result = await mic.stop();
@@ -100,14 +112,14 @@ export function LiveMonitor() {
       if (started) {
         rec.startRecording('mic', t('studio.liveMonitor'), '#58A6FF');
       } else if (mic.error) {
-        showAlert(t('common.error'), mic.error);
+        showAlert(t('common.error'), micErrorText(mic.error));
       }
     }
   };
 
-  const level = isRecording ? mic.level : 0;
-  const peak = isRecording ? peakRef.current : 0;
-  const dbText = !isRecording
+  const level = hasSignal ? levelRef.current : 0;
+  const peak = hasSignal ? peakRef.current : 0;
+  const dbText = !hasSignal
     ? '--'
     : level <= 0.02
       ? `−∞ ${t('studio.monitorDb')}`
@@ -365,3 +377,5 @@ const styles = StyleSheet.create({
   recordIconActive: { width: 18, height: 18, borderRadius: 4, backgroundColor: colors.recording },
   recordLabel: { color: colors.textSecondary, fontSize: 11, fontWeight: '500' },
 });
+
+

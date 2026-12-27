@@ -1,9 +1,11 @@
-import React, { useState, useRef } from 'react';
+
+import React, { useEffect, useState, useRef } from 'react';
 import { View, Text, Pressable, StyleSheet, PanResponder, LayoutChangeEvent } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useRecordingSessions } from '@/hooks/useRecordingSessions';
+import { patchFeed } from '@/hooks/useAudioRecorder';
 
 const NOISE_TYPE_IDS = ['white', 'pink', 'sweep', 'tone'] as const;
 
@@ -71,15 +73,52 @@ export function SignalGenerator() {
   const [amplitude, setAmplitude] = useState(65);
   const [outputLevel, setOutputLevel] = useState(75);
 
+  // Пока генератор «играет», питаем монитор реального времени через движок
+  // (patchFeed). Параметры читаем из refs — интервал не зависит от ре-рендеров.
+  const feedTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const paramsRef = useRef({ activeType, amplitude, outputLevel });
+  paramsRef.current = { activeType, amplitude, outputLevel };
+
+  const stopFeed = () => {
+    if (feedTimerRef.current) {
+      clearInterval(feedTimerRef.current);
+      feedTimerRef.current = null;
+    }
+    patchFeed(null);
+  };
+
+  const startFeed = () => {
+    if (feedTimerRef.current) return;
+    const t0 = Date.now();
+    feedTimerRef.current = setInterval(() => {
+      const { activeType, amplitude, outputLevel } = paramsRef.current;
+      const base = (amplitude * outputLevel) / 100;
+      if (base <= 0) return; // выход замучен — монитору тихо
+      const ts = (Date.now() - t0) / 1000;
+      let v = base;
+      if (activeType === 'white') v = base * (0.7 + Math.random() * 0.3);
+      else if (activeType === 'tone') v = base * (0.6 + 0.4 * Math.abs(Math.sin(ts * 2)));
+      else if (activeType === 'sweep') v = base * (0.25 + 0.75 * Math.abs(Math.sin(ts * 0.9)));
+      else v = base * (0.78 + 0.14 * Math.sin(ts * 3.7) + Math.random() * 0.08);
+      patchFeed(Math.max(0, Math.min(1, v)));
+    }, 90);
+  };
+
+  useEffect(() => {
+    return () => stopFeed();
+  }, []);
+
   const handleTogglePlay = () => {
     const nextPlaying = !isPlaying;
     setIsPlaying(nextPlaying);
     if (nextPlaying) {
+      startFeed();
       const noiseLabel = getNoiseLabel(activeType);
       if (!rec.isRecording) {
         rec.startRecording(`signal_gen:${activeType}`, noiseLabel, colors.signalActive);
       }
     } else {
+      stopFeed();
       if (rec.isRecording && rec.source?.startsWith('signal_gen:')) {
         rec.stopRecording();
       }
@@ -229,3 +268,4 @@ const styles = StyleSheet.create({
   startButtonText: { color: colors.textPrimary, fontSize: 14, fontWeight: '700', letterSpacing: 1 },
   startButtonTextActive: { color: colors.background },
 });
+
