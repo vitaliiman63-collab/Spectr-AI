@@ -11,12 +11,16 @@ import { SignalGenerator } from '@/components/studio/SignalGenerator';
 import { LiveMonitor } from '@/components/studio/LiveMonitor';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useAlert } from '@/template';
+import { useAudioRecorder } from '@/hooks/useAudioRecorder';
+import { useRecordingSessions } from '@/hooks/useRecordingSessions';
 
 export default function StudioScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { t } = useLanguage();
   const { showAlert } = useAlert();
+  const micRecorder = useAudioRecorder();
+  const rec = useRecordingSessions();
 
   const [dimensions, setDimensions] = useState(() => Dimensions.get('window'));
   const [datasetCount, setDatasetCount] = useState(0);
@@ -100,25 +104,66 @@ export default function StudioScreen() {
     }
   };
 
-  const handleRecord = (src: 'mic' | 'aux') => {
-    if (recordSource === src) {
-      const dur = recordStartTime
-        ? ((Date.now() - recordStartTime) / 1000).toFixed(1)
-        : '0';
-      setRecordSource(null);
-      setRecordStartTime(null);
-      showAlert(
-        t('studio.recordStoppedTitle'),
-        t('studio.recordStoppedMsg', { dur })
-      );
-    } else if (recordSource === null) {
-      setRecordSource(src);
-      setRecordStartTime(Date.now());
-      const srcLabel = src === 'mic' ? t('studio.sourceMic') : t('studio.sourceAux');
-      showAlert(
-        t('studio.recordStartedTitle'),
-        t('studio.recordStartedMsg', { src: srcLabel })
-      );
+  const handleRecord = async (src: 'mic' | 'aux') => {
+    if (src === 'mic') {
+      if (recordSource === 'mic') {
+        const dur = recordStartTime
+          ? ((Date.now() - recordStartTime) / 1000).toFixed(1)
+          : '0';
+        const result = await micRecorder.stop();
+        setRecordSource(null);
+        setRecordStartTime(null);
+        const session = rec.stopRecording();
+        if (result && session) {
+          showAlert(
+            t('studio.recordingSavedTitle'),
+            t('studio.recordingSavedMsg', { dur: session.duration })
+          );
+        } else if (result) {
+          showAlert(
+            t('studio.recordStoppedTitle'),
+            t('studio.recordStoppedMsg', { dur })
+          );
+        } else {
+          showAlert(t('common.error'), micRecorder.error ?? 'unknown');
+        }
+      } else if (recordSource === null && !rec.isRecording) {
+        const started = await micRecorder.start('m4a');
+        if (started) {
+          const srcLabel = t('studio.sourceMic');
+          setRecordSource('mic');
+          setRecordStartTime(Date.now());
+          rec.startRecording('mic', srcLabel, '#F85149');
+          showAlert(
+            t('studio.recordStartedTitle'),
+            t('studio.recordStartedMsg', { src: srcLabel })
+          );
+        } else if (micRecorder.error === 'permission') {
+          showAlert(t('studio.permissionDeniedTitle'), t('studio.permissionDeniedMsg'));
+        } else {
+          showAlert(t('common.error'), micRecorder.error ?? 'unknown');
+        }
+      }
+    } else {
+      if (recordSource === src) {
+        const dur = recordStartTime
+          ? ((Date.now() - recordStartTime) / 1000).toFixed(1)
+          : '0';
+        setRecordSource(null);
+        setRecordStartTime(null);
+        showAlert(
+          t('studio.recordStoppedTitle'),
+          t('studio.recordStoppedMsg', { dur })
+        );
+      } else if (recordSource === null && !rec.isRecording) {
+        setRecordSource(src);
+        setRecordStartTime(Date.now());
+        const srcLabel = t('studio.sourceAux');
+        showAlert(
+          t('studio.recordStartedTitle'),
+          t('studio.recordStartedMsg', { src: srcLabel })
+        );
+      }
     }
   };
 
@@ -216,7 +261,7 @@ export default function StudioScreen() {
                 recordSource === 'mic' && styles.trainingBtnRecording,
               ]}
               onPress={() => handleRecord('mic')}
-              disabled={recordSource === 'aux'}
+              disabled={recordSource === 'aux' || (rec.isRecording && recordSource === null)}
             >
               <MaterialIcons
                 name={recordSource === 'mic' ? 'stop-circle' : 'mic'}
@@ -249,7 +294,7 @@ export default function StudioScreen() {
                 recordSource === 'aux' && styles.trainingBtnRecording,
               ]}
               onPress={() => handleRecord('aux')}
-              disabled={recordSource === 'mic'}
+              disabled={recordSource === 'mic' || rec.isRecording}
             >
               <MaterialIcons
                 name={recordSource === 'aux' ? 'stop-circle' : 'input'}

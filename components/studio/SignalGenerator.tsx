@@ -22,32 +22,35 @@ interface DragSliderProps {
 }
 
 function DragSlider({ value, onChange, color, disabled }: DragSliderProps) {
-  const [width, setWidth] = useState(200);
   const widthRef = useRef(200);
-  const valueRef = useRef(value);
-  valueRef.current = value;
+  const viewXRef = useRef(0);
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
+
+  const updateFromPageX = (pageX: number) => {
+    const w = widthRef.current > 0 ? widthRef.current : 1;
+    const pct = Math.max(0, Math.min(100, ((pageX - viewXRef.current) / w) * 100));
+    onChange(Math.round(pct));
+  };
 
   const responder = useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => !disabled,
-      onMoveShouldSetPanResponder: () => !disabled,
+      onStartShouldSetPanResponder: () => !disabledRef.current,
+      onMoveShouldSetPanResponder: () => !disabledRef.current,
       onPanResponderGrant: (e) => {
-        const x = e.nativeEvent.locationX;
-        const pct = Math.max(0, Math.min(100, (x / widthRef.current) * 100));
-        onChange(Math.round(pct));
+        // Абсолютная позиция слайдера на экране: pageX точки касания минус смещение внутри вида.
+        // pageX стабилен в течение всего жеста, в отличие от locationX на Android — отсюда и были рывки.
+        viewXRef.current = e.nativeEvent.pageX - e.nativeEvent.locationX;
+        updateFromPageX(e.nativeEvent.pageX);
       },
       onPanResponderMove: (e) => {
-        const x = e.nativeEvent.locationX;
-        const pct = Math.max(0, Math.min(100, (x / widthRef.current) * 100));
-        onChange(Math.round(pct));
+        updateFromPageX(e.nativeEvent.pageX);
       },
     })
   ).current;
 
   const onLayout = (ev: LayoutChangeEvent) => {
-    const w = ev.nativeEvent.layout.width;
-    setWidth(w);
-    widthRef.current = w;
+    widthRef.current = ev.nativeEvent.layout.width;
   };
 
   return (
