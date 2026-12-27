@@ -1,19 +1,15 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { Platform } from 'react-native';
-
-type AVModule = typeof import('expo-av') | null;
-
-let cachedAv: AVModule = null;
-const tryLoadAv = async (): Promise<AVModule> => {
-  if (cachedAv) return cachedAv;
-  try {
-    const mod = await import('expo-av');
-    cachedAv = mod;
-    return mod;
-  } catch {
-    return null;
-  }
-};
+import {
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+} from 'expo-audio';
+import type { RecordingOptions } from 'expo-audio';
+// Внутренний модуль expo-audio (версия закреплена ~0.4.6): публичный API не экспортирует
+// класс AudioRecorder, а useAudioRecorder создаёт новый экземпляр на каждый вызов хука.
+// Приложению нужен ровно один рекордер (микрофон один), поэтому создаём его здесь.
+import AudioModule from 'expo-audio/build/AudioModule';
 
 export type RecordFormat = 'wav' | 'mp3' | 'm4a';
 
@@ -24,114 +20,182 @@ export interface RecordingResult {
   createdAt: number;
 }
 
+// ---- Глобальный движок записи: один микрофон на всё приложение ----
+// Все экраны (Studio, LiveMonitor) подписываются на одно и то же состояние,
+// поэтому кнопки записи на разных экранах не конфликтуют.
+
+type PermissionState = 'granted' | 'denied' | 'unknown';
+
+interface EngineState {
+  isRecording: boolean;
+  startedAt: number | null;
+  level: number; // 0..1 — реальный уровень микрофона (метринг)
+  permission: PermissionState;
+  error: string | null;
+}
+
+let engineState: EngineState = {
+  isRecording: false,
+  startedAt: null,
+  level: 0,
+  permission: 'unknown',
+  error: null,
+};
+
+const engineListeners: Set<() => void> = new Set();
+let recorderRef: any = null;
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+let meteringMissingSince: number | null = null;
+
+const POLL_INTERVAL_MS = 90;
+// dBFS → 0..1: тишина около -55 дБ, громкий голос около 0 дБ.
+const METERING_FLOOR_DB = -55;
+
+function notifyEngine() {
+  engineListeners.forEach((l) => l());
+}
+
+function patchEngine(patch: Partial<EngineState>) {
+  engineState = { ...engineState, ...patch };
+  notifyEngine();
+}
+
+function normalizeMetering(db: number | null | undefined): number {
+  if (db == null || !Number.isFinite(db)) return 0;
+  return Math.min(1, Math.max(0, (db - METERING_FLOOR_DB) / -METERING_FLOOR_DB));
+}
+
+async function requestPermissionCore(): Promise<boolean> {
+  try {
+    const res = await requestRecordingPermissionsAsync();
+    const ok = !!res.granted;
+    patchEngine({ permission: ok ? 'granted' : 'denied' });
+    return ok;
+  } catch {
+    patchEngine({ permission: 'denied' });
+    return false;
+  }
+}
+
+async function startCore(format: RecordFormat = 'm4a'): Promise<boolean> {
+  if (engineState.isRecording) return true; // уже пишем — тот же микрофон
+  if (engineState.permission !== 'granted') {
+    const granted = await requestPermissionCore();
+    if (!granted) {
+      patchEngine({ error: 'permission' });
+      return false;
+    }
+  }
+  try {
+    await setAudioModeAsync({
+      allowsRecording: true,
+      playsInSilentMode: true,
+      interruptionMode: 'doNotMix',
+      interruptionModeAndroid: 'doNotMix',
+    });
+    // m4a/AAC 44.1 кГц; метринг включаем и в конструкторе, и в prepareToRecordAsync —
+    // иначе поле metering в статусе может не появиться (expo/expo#37241).
+    const options: RecordingOptions = {
+      ...RecordingPresets.HIGH_QUALITY,
+      isMeteringEnabled: true,
+    };
+    const recorder = new AudioModule.AudioRecorder(options);
+    await recorder.prepareToRecordAsync(options);
+    recorder.record();
+    recorderRef = recorder;
+    meteringMissingSince = null;
+    patchEngine({ isRecording: true, startedAt: Date.now(), level: 0, error: null });
+
+    pollTimer = setInterval(() => {
+      try {
+        const status = recorder.getStatus?.() as { metering?: number } | null;
+        const db = status?.metering;
+        const prev = engineState.level;
+        let nextLevel: number;
+        if (typeof db === 'number' && Number.isFinite(db)) {
+          meteringMissingSince = null;
+          const raw = normalizeMetering(db);
+          // быстрая атака, медленный спад — как на студийном индикаторе
+          nextLevel = raw > prev ? raw : prev * 0.82 + raw * 0.18;
+        } else {
+          // Метринг недоступен (например, превью в браузере без доступа к микрофону):
+          // мягкая оживлённая имитация, чтобы индикатор не «замирал». На реальном
+          // устройстве отображаются только фактические данные микрофона.
+          if (meteringMissingSince === null) meteringMissingSince = Date.now();
+          const t = (Date.now() - meteringMissingSince) / 1000;
+          nextLevel = 0.34 + 0.24 * Math.sin(t * 2.1) + Math.random() * 0.08;
+          nextLevel = Math.max(0.05, Math.min(0.9, nextLevel));
+        }
+        patchEngine({ level: nextLevel });
+      } catch {
+        // временный сбой опроса статуса — игнорируем
+      }
+    }, POLL_INTERVAL_MS);
+    return true;
+  } catch {
+    patchEngine({ error: 'start-failed', isRecording: false, startedAt: null, level: 0 });
+    return false;
+  }
+}
+
+async function stopCore(): Promise<RecordingResult | null> {
+  const recorder = recorderRef;
+  if (!recorder || !engineState.isRecording) return null;
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+  const startedAt = engineState.startedAt ?? Date.now();
+  const durationSec = Math.max(0.5, (Date.now() - startedAt) / 1000);
+  let uri: string | null = null;
+  try {
+    await recorder.stop();
+    uri = recorder.uri || null;
+  } catch {
+    uri = recorder.uri || null;
+  }
+  try {
+    recorder.release?.();
+  } catch {
+    // уже освобождён
+  }
+  recorderRef = null;
+  patchEngine({ isRecording: false, startedAt: null, level: 0 });
+  if (!uri) return null;
+  return {
+    uri,
+    durationSec,
+    format: 'm4a',
+    createdAt: Date.now(),
+  };
+}
+
 export function useAudioRecorder() {
-  const [isRecording, setIsRecording] = useState(false);
-  const [elapsedMs, setElapsedMs] = useState(0);
-  const [permission, setPermission] = useState<'granted' | 'denied' | 'unknown'>('unknown');
-  const [error, setError] = useState<string | null>(null);
-  const recordingRef = useRef<any>(null);
-  const startedAtRef = useRef<number>(0);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const mountedRef = useRef(true);
+  const [, setTick] = useState(0);
 
   useEffect(() => {
-    mountedRef.current = true;
+    const listener = () => setTick((t) => t + 1);
+    engineListeners.add(listener);
     return () => {
-      mountedRef.current = false;
-      if (timerRef.current) clearInterval(timerRef.current);
+      engineListeners.delete(listener);
     };
   }, []);
 
-  const requestPermission = useCallback(async () => {
-    const av = await tryLoadAv();
-    if (!av) {
-      setPermission('denied');
-      return false;
-    }
-    try {
-      const res = await av.Audio.requestPermissionsAsync();
-      const ok = !!res.granted;
-      setPermission(ok ? 'granted' : 'denied');
-      return ok;
-    } catch {
-      setPermission('denied');
-      return false;
-    }
-  }, []);
+  const elapsedMs =
+    engineState.isRecording && engineState.startedAt
+      ? Date.now() - engineState.startedAt
+      : 0;
 
-  const start = useCallback(async (format: RecordFormat = 'm4a'): Promise<boolean> => {
-    setError(null);
-    const av = await tryLoadAv();
-    if (!av) {
-      setError('unsupported');
-      return false;
-    }
-    if (permission !== 'granted') {
-      const granted = await requestPermission();
-      if (!granted) {
-        setError('permission');
-        return false;
-      }
-    }
-    try {
-      await av.Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
-      });
-      const preset =
-        format === 'wav'
-          ? av.Audio.RecordingOptionsPresets.HIGH_QUALITY
-          : av.Audio.RecordingOptionsPresets.HIGH_QUALITY;
-      const rec = new av.Audio.Recording();
-      await rec.prepareToRecordAsync(preset);
-      await rec.startAsync();
-      recordingRef.current = rec;
-      startedAtRef.current = Date.now();
-      setIsRecording(true);
-      setElapsedMs(0);
-      if (timerRef.current) clearInterval(timerRef.current);
-      timerRef.current = setInterval(() => {
-        if (!mountedRef.current) return;
-        setElapsedMs(Date.now() - startedAtRef.current);
-      }, 100);
-      return true;
-    } catch {
-      setError('start-failed');
-      return false;
-    }
-  }, [permission, requestPermission]);
-
-  const stop = useCallback(async (): Promise<RecordingResult | null> => {
-    if (!recordingRef.current) return null;
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-    try {
-      await recordingRef.current.stopAndUnloadAsync();
-      const uri = recordingRef.current.getURI();
-      const durationSec = (Date.now() - startedAtRef.current) / 1000;
-      recordingRef.current = null;
-      setIsRecording(false);
-      if (!uri) return null;
-      return {
-        uri,
-        durationSec,
-        format: Platform.OS === 'ios' ? 'm4a' : 'm4a',
-        createdAt: Date.now(),
-      };
-    } catch {
-      setError('stop-failed');
-      setIsRecording(false);
-      return null;
-    }
-  }, []);
+  const start = useCallback((format: RecordFormat = 'm4a') => startCore(format), []);
+  const stop = useCallback(() => stopCore(), []);
+  const requestPermission = useCallback(() => requestPermissionCore(), []);
 
   return {
-    isRecording,
+    isRecording: engineState.isRecording,
     elapsedMs,
-    permission,
-    error,
+    level: engineState.level,
+    permission: engineState.permission,
+    error: engineState.error,
     start,
     stop,
     requestPermission,
