@@ -1,4 +1,35 @@
 import { useEffect, useState, useCallback } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+// Записи пользователя переживают перезапуск приложения: храним список в AsyncStorage.
+const SESSIONS_KEY = '@spectrai_user_sessions';
+const MAX_PERSISTED = 200;
+let sessionsLoaded = false;
+
+async function persistUserSessions() {
+  try {
+    await AsyncStorage.setItem(SESSIONS_KEY, JSON.stringify(userSessions.slice(0, MAX_PERSISTED)));
+  } catch {}
+}
+
+async function ensureUserSessionsLoaded() {
+  if (sessionsLoaded) return;
+  sessionsLoaded = true;
+  try {
+    const raw = await AsyncStorage.getItem(SESSIONS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length) {
+        const seen = new Set(userSessions.map((s) => s.id));
+        const restored = parsed.filter((s) => s && typeof s.id === 'string' && !seen.has(s.id));
+        if (restored.length) {
+          userSessions = [...restored, ...userSessions];
+          notify();
+        }
+      }
+    }
+  } catch {}
+}
 
 export interface UserSession {
   id: string;
@@ -79,23 +110,28 @@ export function stopRecording(audioUri?: string): UserSession | null {
   };
   userSessions = [session, ...userSessions];
   recordingState = { isRecording: false, source: null, startedAt: null, presetLabel: null, presetColor: null };
+  persistUserSessions();
   notify();
   return session;
 }
 
 export function deleteUserSession(id: string) {
   userSessions = userSessions.filter((s) => s.id !== id);
+  persistUserSessions();
   notify();
 }
 
-export function deleteUserSessions(ids: Set<string>) {
-  userSessions = userSessions.filter((s) => !ids.has(s.id));
+export function deleteUserSessions(ids: Set<string> | string[]) {
+  const set = ids instanceof Set ? ids : new Set(ids);
+  userSessions = userSessions.filter((s) => !set.has(s.id));
+  persistUserSessions();
   notify();
 }
 
 export function useRecordingSessions() {
   const [, setTick] = useState(0);
   useEffect(() => {
+    ensureUserSessionsLoaded();
     const listener = () => setTick((t) => t + 1);
     listeners.add(listener);
     return () => {
