@@ -30,6 +30,7 @@ interface Props {
   manualPlayheadTime?: number | null;
   freqZoomRange?: 'full' | 'low' | 'mid' | 'high';
   onFreqZoomChange?: (range: 'full' | 'low' | 'mid' | 'high') => void;
+  waveData?: number[];
 }
 
 export type { SelectionRegion } from '@/hooks/useTimeline';
@@ -95,6 +96,7 @@ export function WaveformTimeline({
   manualPlayheadTime,
   freqZoomRange = 'full',
   onFreqZoomChange,
+  waveData,
 }: Props) {
   const { t } = useLanguage();
   const [detailWidth, setDetailWidth] = useState(300);
@@ -234,7 +236,7 @@ export function WaveformTimeline({
   const applyZoom = useCallback((p: number) => (p - viewStart) / visibleRange, [viewStart, visibleRange]);
   const isInView = useCallback((p: number) => p >= viewStart && p <= viewEnd, [viewStart, viewEnd]);
 
-  const waveformData = useMemo(() => {
+  const mockWaveData = useMemo(() => {
     const data: number[] = [];
     for (let i = 0; i < 280; i++) {
       const base = Math.sin(i * 0.15) * 0.3;
@@ -246,6 +248,11 @@ export function WaveformTimeline({
     }
     return data;
   }, [totalDuration]);
+  // Реальная огибающая записи (уровни из движка), если доступна; иначе демо-волна.
+  const waveformData = useMemo(
+    () => (waveData && waveData.length >= 10 ? waveData : mockWaveData),
+    [waveData, mockWaveData]
+  );
 
   const frequencyData = useMemo(() => {
     const cols = 280;
