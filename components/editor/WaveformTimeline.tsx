@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useRef, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, Pressable, PanResponder, LayoutChangeEvent, Animated } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
+import Svg, { Path, Rect, Line } from 'react-native-svg';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { SelectionRegion, MOCK_MARKERS, MIN_ZOOM, MAX_ZOOM, AIMarkerData } from '@/hooks/useTimeline';
 import { useLanguage } from '@/hooks/useLanguage';
@@ -49,6 +50,26 @@ const formatPrecise = (s: number) => {
   const sec = (s % 60).toFixed(1);
   return `${m}:${sec.padStart(4, '0')}`;
 };
+
+type WavePoint = { x: number; amp: number };
+
+function buildWavePath(points: WavePoint[], height: number, inset = 3): string {
+  if (points.length === 0) return '';
+  const mid = height / 2;
+  const half = Math.max(1, (height - inset * 2) / 2);
+  const tops: string[] = [];
+  const bots: string[] = [];
+  for (let i = 0; i < points.length; i++) {
+    const { x, amp } = points[i];
+    const h = Math.max(1, Math.min(1, Math.abs(amp)) * half);
+    const xt = x.toFixed(2);
+    tops.push(`L ${xt} ${(mid - h).toFixed(2)}`);
+    bots.push(`L ${xt} ${(mid + h).toFixed(2)}`);
+  }
+  const x0 = points[0].x.toFixed(2);
+  const x1 = points[points.length - 1].x.toFixed(2);
+  return `M ${x0} ${mid.toFixed(2)} ${tops.join(' ')} ${bots.slice().reverse().join(' ')} L ${x1} ${mid.toFixed(2)} Z`;
+}
 
 export function WaveformTimeline({
   selectedMarker,
@@ -272,8 +293,71 @@ export function WaveformTimeline({
     }));
   }, [waveformData, viewStart, viewEnd, zoomLevel]);
 
+  const overviewWavePts = useMemo(() => {
+    const w = Math.max(1, Math.round(overviewWidth));
+    const n = Math.max(1, overviewBars.length - 1);
+    return overviewBars.map((amp, i) => ({ x: (i / n) * w, amp }));
+  }, [overviewBars, overviewWidth]);
+  const overviewPath = useMemo(() => buildWavePath(overviewWavePts, OVERVIEW_HEIGHT, 4), [overviewWavePts]);
+  const overviewPathInView = useMemo(() => {
+    const w = Math.max(1, Math.round(overviewWidth));
+    const n = Math.max(1, overviewBars.length - 1);
+    const s = Math.max(0, Math.floor(viewStart * overviewBars.length));
+    const e = Math.min(overviewBars.length - 1, Math.ceil(viewEnd * overviewBars.length));
+    if (e - s < 2) return '';
+    const pts: WavePoint[] = overviewBars.slice(s, e + 1).map((amp, k) => ({
+      x: ((s + k) / n) * w,
+      amp,
+    }));
+    return buildWavePath(pts, OVERVIEW_HEIGHT, 4);
+  }, [overviewBars, overviewWidth, viewStart, viewEnd]);
+
+  const detailWavePts = useMemo(() => {
+    const w = Math.max(1, Math.round(detailWidth));
+    const n = Math.max(1, visibleBars.length - 1);
+    return visibleBars.map((bar, i) => ({ x: (i / n) * w, amp: bar.amp }));
+  }, [visibleBars, detailWidth]);
+  const detailWavePath = useMemo(() => buildWavePath(detailWavePts, DETAIL_HEIGHT, 3), [detailWavePts]);
+
+  const regionWavePaths = useMemo(() => {
+    if (detailWidth < 4) return [] as { id: string; d: string; active: boolean }[];
+    const w = Math.max(1, Math.round(detailWidth));
+    const n = waveformData.length;
+    const out: { id: string; d: string; active: boolean }[] = [];
+    for (const r of regions) {
+      const s = Math.max(0, Math.floor(r.startPercent * n));
+      const e = Math.min(n - 1, Math.ceil(r.endPercent * n));
+      if (e - s < 2) continue;
+      const a = Math.min(1, Math.max(0, applyZoom(s / n)));
+      const b = Math.min(1, Math.max(0, applyZoom(e / n)));
+      const span = Math.max(0.0001, b - a);
+      const pts: WavePoint[] = [];
+      for (let k = s; k <= e; k++) {
+        const x = a * w + ((k - s) / Math.max(1, e - s)) * span * w;
+        pts.push({ x, amp: waveformData[k] || 0 });
+      }
+      out.push({ id: r.id, d: buildWavePath(pts, DETAIL_HEIGHT, 3), active: r.id === activeRegionId });
+    }
+    return out;
+  }, [regions, waveformData, detailWidth, viewStart, visibleRange, activeRegionId, applyZoom]);
+
+  const freqVisible = useMemo(() => {
+    if (zoomLevel === 1) return frequencyData;
+    const startIdx = Math.floor(viewStart * frequencyData.length);
+    const endIdx = Math.ceil(viewEnd * frequencyData.length);
+    return frequencyData.slice(startIdx, endIdx);
+  }, [frequencyData, viewStart, viewEnd, zoomLevel]);
+  const freqBandFilter = useCallback((b: number) => {
+    if (freqZoomRange === 'low') return b <= 1;
+    if (freqZoomRange === 'mid') return b >= 1 && b <= 3;
+    if (freqZoomRange === 'high') return b >= 3;
+    return true;
+  }, [freqZoomRange]);
+
   const handleDetailLayout = (e: LayoutChangeEvent) => setDetailWidth(e.nativeEvent.layout.width);
   const handleOverviewLayout = (e: LayoutChangeEvent) => setOverviewWidth(e.nativeEvent.layout.width);
+  const [freqWidth, setFreqWidth] = useState(300);
+  const handleFreqLayout = (e: LayoutChangeEvent) => setFreqWidth(e.nativeEvent.layout.width);
 
   const startHandleResponder = useRef(
     PanResponder.create({
@@ -496,20 +580,17 @@ export function WaveformTimeline({
       >
         <View style={styles.overviewCenter} />
         <View style={styles.overviewWave} pointerEvents="none">
-          {overviewBars.map((amp, idx) => {
-            const percent = idx / overviewBars.length;
-            const inView = percent >= viewStart && percent <= viewEnd;
-            const height = Math.max(2, amp * (OVERVIEW_HEIGHT - 8));
-            return (
-              <View
-                key={`ov-${idx}`}
-                style={[
-                  styles.overviewBar,
-                  { height, backgroundColor: inView ? '#42E8D8' : '#1E5F58' },
-                ]}
-              />
-            );
-          })}
+          {overviewWidth > 4 ? (
+            <Svg
+              width="100%"
+              height="100%"
+              viewBox={`0 0 ${Math.max(1, Math.round(overviewWidth))} ${OVERVIEW_HEIGHT}`}
+              preserveAspectRatio="none"
+            >
+              <Path d={overviewPath} fill="#1E5F58" />
+              <Path d={overviewPathInView} fill="#42E8D8" />
+            </Svg>
+          ) : null}
         </View>
         {regions.map((r) => (
           <View
@@ -635,21 +716,57 @@ export function WaveformTimeline({
         ))}
       </View>
 
+      <View style={styles.rulerRow} pointerEvents="none">
+        {detailWidth > 4 ? (() => {
+          const w = Math.max(1, Math.round(detailWidth));
+          const major = [0, 1, 2, 3, 4].map((i) => (i / 4) * w);
+          const minors: number[] = [];
+          if (visibleSeconds <= 12) {
+            const startSec = viewStart * totalDuration;
+            const endSec = viewEnd * totalDuration;
+            const step = visibleSeconds <= 3 ? 0.5 : 1;
+            for (let s = Math.ceil(startSec / step) * step; s <= endSec + 1e-9; s += step) {
+              const p = (s / totalDuration - viewStart) / visibleRange;
+              if (p >= 0 && p <= 1) minors.push(p * w);
+            }
+          }
+          return (
+            <Svg width="100%" height="100%" viewBox={`0 0 ${w} 12`} preserveAspectRatio="none">
+              <Line x1={0} y1={11} x2={w} y2={11} stroke={colors.textMuted} strokeWidth={1} opacity={0.5} />
+              {major.map((x, i) => (
+                <Line key={`mt-${i}`} x1={x} y1={0} x2={x} y2={9} stroke={colors.textMuted} strokeWidth={1} />
+              ))}
+              {minors.slice(0, 60).map((x, i) => (
+                <Line key={`nt-${i}`} x1={x} y1={5} x2={x} y2={10} stroke={colors.textMuted} strokeWidth={0.5} opacity={0.55} />
+              ))}
+            </Svg>
+          );
+        })() : null}
+      </View>
+
       <View style={styles.waveformContainer} onLayout={handleDetailLayout} {...detailResponder.panHandlers}>
         <View style={styles.waveformCenter} />
 
         <View style={styles.waveform} pointerEvents="none">
-          {visibleBars.map((bar, idx) => {
-            const height = Math.max(2, Math.abs(bar.amp) * 54);
-            const inActive = activeRegion
-              ? bar.percent >= activeRegion.startPercent && bar.percent <= activeRegion.endPercent
-              : false;
-            const inAny = regions.some((r) => bar.percent >= r.startPercent && bar.percent <= r.endPercent);
-            const color = bar.amp > 0.5 ? '#42E8D8' : bar.amp > 0.3 ? '#2FA8A0' : '#1E7A72';
-            return <View key={`b-${idx}`} style={[styles.waveBar, { height, backgroundColor: color }]} />;
-          })}
+          {detailWidth > 4 ? (
+            <Svg
+              width="100%"
+              height="100%"
+              viewBox={`0 0 ${Math.max(1, Math.round(detailWidth))} ${DETAIL_HEIGHT}`}
+              preserveAspectRatio="none"
+            >
+              <Path d={detailWavePath} fill="#1E7A72" />
+              {regionWavePaths.map((rp) => (
+                <Path
+                  key={`rw-${rp.id}`}
+                  d={rp.d}
+                  fill={rp.active ? '#42E8D8' : '#2FA8A0'}
+                  opacity={rp.active ? 0.95 : 0.8}
+                />
+              ))}
+            </Svg>
+          ) : null}
         </View>
-
         {regions.map((region) => {
           if (region.endPercent < viewStart || region.startPercent > viewEnd) return null;
           const vS = Math.max(0, applyZoom(region.startPercent));
@@ -820,40 +937,40 @@ export function WaveformTimeline({
             ));
           })()}
         </View>
-        <View style={styles.freqContainer}>
+        <View style={styles.freqContainer} onLayout={handleFreqLayout}>
           <View style={styles.freqGrid} pointerEvents="none">
-            {(() => {
-              const startIdx = zoomLevel === 1 ? 0 : Math.floor(viewStart * frequencyData.length);
-              const endIdx = zoomLevel === 1 ? frequencyData.length : Math.ceil(viewEnd * frequencyData.length);
-              const slice = frequencyData.slice(startIdx, endIdx);
-              // Determine which bands to display based on freqZoomRange
-              const bandFilter = (b: number) => {
-                if (freqZoomRange === 'low') return b <= 1;
-                if (freqZoomRange === 'mid') return b >= 1 && b <= 3;
-                if (freqZoomRange === 'high') return b >= 3;
-                return true;
-              };
-              return slice.map((col, colIdx) => (
-                <View key={`fc-${colIdx}`} style={styles.freqColumn}>
-                  {col.map((intensity, bIdx) => {
-                    if (!bandFilter(bIdx)) return null;
-                    const alpha = Math.max(0.05, intensity);
-                    // For focused ranges, boost intensity for better visibility
-                    const boosted = freqZoomRange !== 'full' ? Math.min(1, intensity * 1.4) : intensity;
-                    const hue = 220 - bIdx * 40;
-                    return (
-                      <View
-                        key={`fb-${bIdx}`}
-                        style={{
-                          flex: 1,
-                          backgroundColor: `hsla(${hue}, 70%, ${30 + boosted * 40}%, ${alpha})`,
-                        }}
-                      />
-                    );
-                  })}
-                </View>
-              ));
-            })()}
+            {freqWidth > 4 ? (() => {
+              const w = Math.max(1, Math.round(freqWidth));
+              const h = FREQ_HEIGHT;
+              const cols = Math.max(1, freqVisible.length);
+              const colW = w / cols;
+              const bandH = h / FREQ_BANDS;
+              const rects: React.ReactElement[] = [];
+              freqVisible.forEach((col, colIdx) => {
+                col.forEach((intensity, bIdx) => {
+                  if (!freqBandFilter(bIdx)) return;
+                  const boosted = freqZoomRange !== 'full' ? Math.min(1, intensity * 1.4) : intensity;
+                  const hue = 220 - bIdx * 40;
+                  const alpha = Math.max(0.05, intensity);
+                  rects.push(
+                    <Rect
+                      key={`fq-${colIdx}-${bIdx}`}
+                      x={colIdx * colW}
+                      y={h - (bIdx + 1) * bandH}
+                      width={colW + 0.5}
+                      height={bandH}
+                      fill={`hsl(${hue}, 70%, ${Math.round(30 + boosted * 40)}%)`}
+                      fillOpacity={alpha}
+                    />
+                  );
+                });
+              });
+              return (
+                <Svg width="100%" height="100%" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none">
+                  {rects}
+                </Svg>
+              );
+            })() : null}
           </View>
         </View>
       </View>
@@ -1263,4 +1380,6 @@ const styles = StyleSheet.create({
   confText: { fontSize: 11, fontWeight: '700', fontFamily: 'monospace' },
   detailLabel: { color: colors.textSecondary, fontSize: 11 },
   detailValue: { color: colors.textPrimary, fontWeight: '600' },
+  rulerRow: { height: 12, marginHorizontal: 2, marginBottom: 4 },
+  rulerSvg: { flex: 1 },
 });
