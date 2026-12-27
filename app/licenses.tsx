@@ -9,7 +9,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 const { TITLE_RU, TITLE_EN, SECTIONS_RU, SECTIONS_EN, FEEDBACK_EMAIL } = {
   TITLE_RU: 'Лицензии',
   TITLE_EN: 'Licenses',
-  FEEDBACK_EMAIL: 'feedback@spectrai.app',
+  FEEDBACK_EMAIL: 'vitaliiman@mail.ru',
   SECTIONS_RU: [
     { icon: 'source', title: 'ОТКРЫТЫЕ КОМПОНЕНТЫ', items: [
       'Приложение собрано на свободных технологиях: React Native, Expo SDK, TypeScript.',
