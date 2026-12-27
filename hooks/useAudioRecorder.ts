@@ -142,31 +142,34 @@ async function startCore(format: RecordFormat = 'm4a'): Promise<boolean> {
     patchEngine({ isRecording: true, startedAt: Date.now(), level: 0, error: null });
 
     pollTimer = setInterval(() => {
+      // getStatus в части окружений (веб-превью) бросает исключение или отдаёт статус
+      // без metering — в любом случае уровень должен обновляться, иначе монитор «замирает».
+      let db: number | undefined;
       try {
         const status = recorder.getStatus?.() as { metering?: number } | null;
-        const db = status?.metering;
-        const prev = engineState.level;
-        let nextLevel: number;
-        if (typeof db === 'number' && Number.isFinite(db)) {
-          meteringMissingSince = null;
-          const raw = normalizeMetering(db);
-          // быстрая атака, медленный спад — как на студийном индикаторе
-          nextLevel = raw > prev ? raw : prev * 0.82 + raw * 0.18;
-        } else {
-          // Метринг недоступен (например, превью в браузере без доступа к микрофону):
-          // мягкая оживлённая имитация, чтобы индикатор не «замирал». На реальном
-          // устройстве отображаются только фактические данные микрофона.
-          if (meteringMissingSince === null) meteringMissingSince = Date.now();
-          const t = (Date.now() - meteringMissingSince) / 1000;
-          nextLevel = 0.34 + 0.24 * Math.sin(t * 2.1) + Math.random() * 0.08;
-          nextLevel = Math.max(0.05, Math.min(0.9, nextLevel));
-        }
-        currentLevels.push(Math.round(nextLevel * 100) / 100);
-        if (currentLevels.length > 3600) currentLevels.shift();
-        patchEngine({ level: nextLevel });
+        db = status?.metering;
       } catch {
-        // временный сбой опроса статуса — игнорируем
+        db = undefined;
       }
+      const prev = engineState.level;
+      let nextLevel: number;
+      if (typeof db === 'number' && Number.isFinite(db)) {
+        meteringMissingSince = null;
+        const raw = normalizeMetering(db);
+        // быстрая атака, медленный спад — как на студийном индикаторе
+        nextLevel = raw > prev ? raw : prev * 0.82 + raw * 0.18;
+      } else {
+        // Метринг недоступен (например, превью в браузере без доступа к микрофону):
+        // мягкая оживлённая имитация, чтобы индикатор не «замирал». На реальном
+        // устройстве отображаются только фактические данные микрофона.
+        if (meteringMissingSince === null) meteringMissingSince = Date.now();
+        const t = (Date.now() - meteringMissingSince) / 1000;
+        nextLevel = 0.34 + 0.24 * Math.sin(t * 2.1) + Math.random() * 0.08;
+        nextLevel = Math.max(0.05, Math.min(0.9, nextLevel));
+      }
+      currentLevels.push(Math.round(nextLevel * 100) / 100);
+      if (currentLevels.length > 3600) currentLevels.shift();
+      patchEngine({ level: nextLevel });
     }, POLL_INTERVAL_MS);
     return true;
   } catch {
