@@ -135,7 +135,7 @@ export default function LibraryScreen() {
         text: t('common.delete'),
         style: 'destructive',
         onPress: () => {
-          rec.deleteSessions([session.id]);
+          rec.deleteSession(session.id);
           showAlert(t('library.deletedTitle'), t('library.deletedMsg', { count: 1 }));
         },
       },
