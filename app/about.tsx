@@ -107,21 +107,21 @@ export default function AboutScreen() {
               icon="description"
               label={t('about.terms')}
               description={t('about.termsDesc')}
-              onPress={() => router.push('/terms-of-use')}
+              onPress={() => router.push({ pathname: '/privacy-policy', params: { page: 'terms' } })}
             />
             <View style={styles.divider} />
             <LinkRow
               icon="source"
               label={t('about.licenses')}
               description={t('about.licensesDesc')}
-              onPress={() => router.push('/licenses')}
+              onPress={() => router.push({ pathname: '/privacy-policy', params: { page: 'licenses' } })}
             />
             <View style={styles.divider} />
             <LinkRow
               icon="storage"
               label={t('about.dataProc')}
               description={t('about.dataProcDesc')}
-              onPress={() => router.push('/data-processing')}
+              onPress={() => router.push({ pathname: '/privacy-policy', params: { page: 'data' } })}
             />
           </View>
         </View>
