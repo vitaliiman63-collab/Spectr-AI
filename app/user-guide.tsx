@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v3 · 27.12.2026';
+const GUIDE_VERSION = 'v4 · 27.12.2026';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -74,6 +74,7 @@ const GUIDE_RU: GuideSection[] = [
       '«Play» запускает воспроизведение. Если запись не открылась, сверху появится подсказка с кнопкой «Повторить».',
       'Записи, сделанные в приложении, показывают реальную волну, а не демо.',
       'Кнопки зума увеличивают и сдвигают таймлайн; выделение региона — свайпом по волне.',
+      'Эквалайзер — плавная кривая без разрывов: тяни круглые точки вверх и вниз, кривая перестраивается в реальном времени.',
       'Вкладки «AI Очистка» и «Эффекты» — вырез, усиление, шумоподавление и другие обработки.',
       'Экспорт — формат WAV или MP3 выбирается в Настройках.',
     ],
@@ -178,6 +179,7 @@ const GUIDE_EN: GuideSection[] = [
       'Play starts playback. If a recording fails to open, a hint with a Retry button appears on top.',
       'Recordings made in the app show the real waveform, not a demo.',
       'Zoom buttons enlarge and shift the timeline; drag across the wave to select a region.',
+      'Equalizer — a smooth curve without gaps: drag the round points up and down, the curve rebuilds in real time.',
       'The AI Clean and Effects tabs — cut, amplify, denoise and other processing.',
       'Export — WAV or MP3 format is chosen in Settings.',
     ],
