@@ -336,7 +336,7 @@ export default function ServerConfigScreen() {
       const payload = { mode: cfg.mode, ...cfg.banks[cfg.mode], banks: cfg.banks };
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
       if (server) await server.reloadConfig();
-      showAlert(t('server.savedTitle'), t('server.savedMsg'));
+      showAlert(t('server.savedTitle'), blankConfig ? t('server.clearedMsg') : t('server.savedMsg'));
     } catch {}
   };
 
