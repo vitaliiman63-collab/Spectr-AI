@@ -58,7 +58,7 @@ export default function AITrainingGuideScreen() {
         <MaterialIcons name="school" size={22} color={colors.accentPrimary} />
       </View>
 
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: spacing.xl + insets.bottom }]} showsVerticalScrollIndicator={false}>
         {SECTIONS.map((section, idx) => {
           const isExpanded = expanded === idx;
           const body = t(section.bodyKey);
