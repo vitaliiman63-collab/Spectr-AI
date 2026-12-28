@@ -194,6 +194,13 @@ export default function ServerConfigScreen() {
   };
 
   const handleTest = async () => {
+    const testIssues: string[] = [];
+    if (!isValidIp(cfg.ip)) testIssues.push(t('server.invalidIp'));
+    if (!/^\d+$/.test(cfg.port) || Number(cfg.port) < 1 || Number(cfg.port) > 65535) testIssues.push(t('server.invalidPort'));
+    if (testIssues.length > 0) {
+      showAlert(t('server.validationTitle'), testIssues.join('\n'));
+      return;
+    }
     setTesting(true);
     setStatus('unknown');
     const start = Date.now();
@@ -223,6 +230,13 @@ export default function ServerConfigScreen() {
   };
 
   const handleFullTest = async () => {
+    const ftIssues: string[] = [];
+    if (!isValidIp(cfg.ip)) ftIssues.push(t('server.invalidIp'));
+    if (!/^\d+$/.test(cfg.port) || Number(cfg.port) < 1 || Number(cfg.port) > 65535) ftIssues.push(t('server.invalidPort'));
+    if (ftIssues.length > 0) {
+      showAlert(t('server.validationTitle'), ftIssues.join('\n'));
+      return;
+    }
     setFullTesting(true);
     try {
       const base = `http://${cfg.ip}:${cfg.port}`;
@@ -285,6 +299,8 @@ export default function ServerConfigScreen() {
   const handleSave = async (force = false) => {
     const fields = cfg.banks[cfg.mode];
     const issues: string[] = [];
+    if (fields.ip === '') issues.push(t('server.errIpEmpty'));
+    if (fields.port === '') issues.push(t('server.errPortEmpty'));
     if (fields.ip !== '' && !isValidIp(fields.ip)) issues.push(t('server.invalidIp'));
     if (fields.port !== '' && (!/^\d+$/.test(fields.port) || Number(fields.port) < 1 || Number(fields.port) > 65535))
       issues.push(t('server.invalidPort'));
