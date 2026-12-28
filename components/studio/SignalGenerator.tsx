@@ -28,6 +28,7 @@ function DragSlider({ value, onChange, color, disabled }: DragSliderProps) {
   const viewXRef = useRef(0);
   const disabledRef = useRef(disabled);
   disabledRef.current = disabled;
+  const viewRef = useRef<any>(null);
 
   const updateFromPageX = (pageX: number) => {
     const w = widthRef.current > 0 ? widthRef.current : 1;
@@ -35,15 +36,29 @@ function DragSlider({ value, onChange, color, disabled }: DragSliderProps) {
     onChange(Math.round(pct));
   };
 
+  // Истинная левая граница слайдера в координатах экрана. На Android locationX
+  // в grant-событии бывает неверным (ноль или координата чужого вида) — ползунок
+  // тогда прыгал в случайную позицию и весь жест «дёргался». Поэтому: быстрый
+  // отклик по валидному locationX, а точную калибровку даёт measureInWindow.
+  const calibrate = () => {
+    viewRef.current?.measureInWindow?.((x: number, _y: number, w: number) => {
+      if (typeof x === 'number' && Number.isFinite(x)) viewXRef.current = x;
+      if (typeof w === 'number' && w > 0) widthRef.current = w;
+    });
+  };
+
   const responder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => !disabledRef.current,
       onMoveShouldSetPanResponder: () => !disabledRef.current,
       onPanResponderGrant: (e) => {
-        // Абсолютная позиция слайдера на экране: pageX точки касания минус смещение внутри вида.
-        // pageX стабилен в течение всего жеста, в отличие от locationX на Android — отсюда и были рывки.
-        viewXRef.current = e.nativeEvent.pageX - e.nativeEvent.locationX;
-        updateFromPageX(e.nativeEvent.pageX);
+        const pageX = e.nativeEvent.pageX;
+        const loc = e.nativeEvent.locationX as number | undefined;
+        if (typeof loc === 'number' && Number.isFinite(loc) && loc > 1 && loc <= widthRef.current + 8) {
+          viewXRef.current = pageX - loc;
+        }
+        calibrate();
+        updateFromPageX(pageX);
       },
       onPanResponderMove: (e) => {
         updateFromPageX(e.nativeEvent.pageX);
@@ -53,10 +68,11 @@ function DragSlider({ value, onChange, color, disabled }: DragSliderProps) {
 
   const onLayout = (ev: LayoutChangeEvent) => {
     widthRef.current = ev.nativeEvent.layout.width;
+    calibrate();
   };
 
   return (
-    <View style={styles.sliderHitArea} {...responder.panHandlers} onLayout={onLayout}>
+    <View ref={viewRef} style={styles.sliderHitArea} {...responder.panHandlers} onLayout={onLayout}>
       <View style={styles.sliderTrack}>
         <View style={[styles.sliderFill, { width: `${value}%`, backgroundColor: color }]} />
         <View style={[styles.sliderThumb, { left: `${value}%`, backgroundColor: color, shadowColor: color }]} />

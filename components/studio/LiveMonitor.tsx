@@ -27,9 +27,12 @@ export function LiveMonitor() {
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const isRecording = rec.isRecording;
-  // Генератор сигнала подаёт уровень напрямую в движок — монитор показывает
-  // его даже без записи с микрофона.
+  // Генератор сигнала подаёт уровень напрямую в движок. Когда текущая сессия
+  // записи запущена генератором, монитор показывает именно его сигнал:
+  // раньше в этом случае показывался уровень микрофона (тишина), и монитор
+  // «ничего не показывал» при активной записи.
   const feedLevel = mic.feed ?? 0;
+  const genActive = isRecording && !!rec.source?.startsWith('signal_gen:');
   const hasSignal = isRecording || feedLevel > 0;
 
   // История уровней (0..1) и пик с медленным спадом — обновляются на каждый
@@ -40,7 +43,11 @@ export function LiveMonitor() {
 
   // Свежий уровень всегда в ref: сэмплирование не зависит от частоты ре-рендеров движка
   const levelRef = useRef(0);
-  levelRef.current = isRecording ? mic.level : feedLevel;
+  levelRef.current = genActive
+    ? Math.max(feedLevel, mic.level)
+    : isRecording
+      ? mic.level
+      : feedLevel;
 
   useEffect(() => {
     if (!hasSignal) {
