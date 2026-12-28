@@ -45,6 +45,44 @@ const maskPort = (raw: string): string => {
   return v.length > 0 && Number(v) > 65535 ? v.slice(0, -1) : v;
 };
 
+// Разбор IPv4 в 4 числа (или null, если формат неполный/неверный)
+const parseIpParts = (v: string): number[] | null => {
+  const parts = v.split('.');
+  if (parts.length !== 4) return null;
+  const nums: number[] = [];
+  for (const p of parts) {
+    if (!/^\d{1,3}$/.test(p)) return null;
+    const n = Number(p);
+    if (n > 255) return null;
+    nums.push(n);
+  }
+  return nums;
+};
+
+const isValidIp = (v: string): boolean => parseIpParts(v) !== null;
+
+// Маска подсети: октеты только из CIDR-набора, единицы идут подряд слева
+const MASK_OCTETS = [0, 128, 192, 224, 240, 248, 252, 254, 255];
+const isValidMask = (v: string): boolean => {
+  const parts = parseIpParts(v);
+  if (!parts) return false;
+  if (parts.every((p) => p === 0)) return false;
+  let seenPartial = false;
+  for (const p of parts) {
+    if (!MASK_OCTETS.includes(p)) return false;
+    if (seenPartial && p !== 0) return false;
+    if (p !== 255) seenPartial = true;
+  }
+  return true;
+};
+
+// Шлюз и IP должны попадать в одну подсеть по маске
+const sameSubnet = (ip: string, gw: string, mask: string): boolean => {
+  const a = parseIpParts(ip), b = parseIpParts(gw), m = parseIpParts(mask);
+  if (!a || !b || !m) return false;
+  return a.every((n, i) => (n & m[i]) === (b[i] & m[i]));
+};
+
 type ServerMode = 'local' | 'remote';
 
 interface ServerFields {
@@ -244,7 +282,40 @@ export default function ServerConfigScreen() {
     }
   };
 
-  const handleSave = async () => {
+  const handleSave = async (force = false) => {
+    const fields = cfg.banks[cfg.mode];
+    const issues: string[] = [];
+    if (fields.ip !== '' && !isValidIp(fields.ip)) issues.push(t('server.invalidIp'));
+    if (fields.port !== '' && (!/^\d+$/.test(fields.port) || Number(fields.port) < 1 || Number(fields.port) > 65535))
+      issues.push(t('server.invalidPort'));
+    if (fields.mask !== '' && !isValidMask(fields.mask)) issues.push(t('server.invalidMask'));
+    if (fields.gateway !== '' && !isValidIp(fields.gateway)) issues.push(t('server.invalidGateway'));
+    for (const dns of [fields.dns1, fields.dns2]) {
+      if (dns !== '' && !isValidIp(dns)) {
+        issues.push(t('server.invalidDns'));
+        break;
+      }
+    }
+    if (issues.length > 0) {
+      showAlert(t('server.validationTitle'), issues.join('\n'));
+      return;
+    }
+    if (
+      !force &&
+      fields.ip !== '' &&
+      fields.gateway !== '' &&
+      fields.mask !== '' &&
+      isValidIp(fields.ip) &&
+      isValidIp(fields.gateway) &&
+      isValidMask(fields.mask) &&
+      !sameSubnet(fields.ip, fields.gateway, fields.mask)
+    ) {
+      showAlert(t('server.gatewayMismatchTitle'), t('server.gatewayMismatchMsg'), [
+        { text: t('server.mismatchFix'), style: 'cancel', onPress: () => {} },
+        { text: t('server.mismatchSaveAnyway'), onPress: () => { void handleSave(true); } },
+      ]);
+      return;
+    }
     try {
       const payload = { mode: cfg.mode, ...cfg.banks[cfg.mode], banks: cfg.banks };
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -558,7 +629,7 @@ export default function ServerConfigScreen() {
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
-        <Pressable style={styles.saveBtn} onPress={handleSave}>
+        <Pressable style={styles.saveBtn} onPress={() => handleSave()}>
           <MaterialIcons name="save" size={18} color={colors.background} />
           <Text style={styles.saveBtnText}>{t('server.saveBtn')}</Text>
         </Pressable>
