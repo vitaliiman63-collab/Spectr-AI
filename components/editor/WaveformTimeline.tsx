@@ -32,6 +32,7 @@ interface Props {
   freqZoomRange?: 'full' | 'low' | 'mid' | 'high';
   onFreqZoomChange?: (range: 'full' | 'low' | 'mid' | 'high') => void;
   waveData?: number[];
+  markerTimes?: number[];
 }
 
 export type { SelectionRegion } from '@/hooks/useTimeline';
@@ -98,6 +99,7 @@ export function WaveformTimeline({
   freqZoomRange = 'full',
   onFreqZoomChange,
   waveData,
+  markerTimes,
 }: Props) {
   const { t } = useLanguage();
   const [detailWidth, setDetailWidth] = useState(300);
@@ -119,6 +121,13 @@ export function WaveformTimeline({
   const [visualOffset, setVisualOffset] = useState(scrollOffset);
   const visualOffsetRef = useRef(scrollOffset);
   const animFrameRef = useRef<number | null>(null);
+  const detailViewRef = useRef<View | null>(null);
+  const detailPageXRef = useRef(0);
+  const detailPageWRef = useRef(0);
+  const overviewViewRef = useRef<View | null>(null);
+  const overviewPageXRef = useRef(0);
+  const overviewPageWRef = useRef(0);
+  const handleGrabXRef = useRef(-1);
 
   useEffect(() => {
     scrollOffsetRef.current = scrollOffset;
@@ -234,8 +243,37 @@ export function WaveformTimeline({
     };
   }, [isPlayheadActive, activeRegion?.id, activeRegion?.startTime, activeRegion?.duration, playheadAnim, onPlayheadTimeUpdate]);
 
+  const markersData = useMemo(
+    () => MOCK_MARKERS.map((m, i) => ({
+      ...m,
+      timeSeconds: markerTimes && markerTimes[i] != null ? markerTimes[i] : m.timeSeconds,
+    })),
+    [markerTimes]
+  );
+
   const applyZoom = useCallback((p: number) => (p - viewStart) / visibleRange, [viewStart, visibleRange]);
   const isInView = useCallback((p: number) => p >= viewStart && p <= viewEnd, [viewStart, viewEnd]);
+
+  const detailLocalX = (evt: any) => {
+    const px = evt.nativeEvent?.pageX;
+    const x0 = detailPageXRef.current;
+    const w = detailPageWRef.current;
+    if (typeof px === 'number' && isFinite(px) && isFinite(x0) && w > 1) {
+      const x = px - x0;
+      if (x >= -40 && x <= w + 40) return x;
+    }
+    return evt.nativeEvent?.locationX ?? 0;
+  };
+  const overviewLocalX = (evt: any) => {
+    const px = evt.nativeEvent?.pageX;
+    const x0 = overviewPageXRef.current;
+    const w = overviewPageWRef.current;
+    if (typeof px === 'number' && isFinite(px) && isFinite(x0) && w > 1) {
+      const x = px - x0;
+      if (x >= -40 && x <= w + 40) return x;
+    }
+    return evt.nativeEvent?.locationX ?? 0;
+  };
 
   const mockWaveData = useMemo(() => {
     const data: number[] = [];
@@ -362,8 +400,30 @@ export function WaveformTimeline({
     return true;
   }, [freqZoomRange]);
 
-  const handleDetailLayout = (e: LayoutChangeEvent) => setDetailWidth(e.nativeEvent.layout.width);
-  const handleOverviewLayout = (e: LayoutChangeEvent) => setOverviewWidth(e.nativeEvent.layout.width);
+  const calibrateDetail = () => {
+    detailViewRef.current?.measureInWindow((x, _y, w) => {
+      if (typeof x === 'number' && isFinite(x) && w > 1) {
+        detailPageXRef.current = x;
+        detailPageWRef.current = w;
+      }
+    });
+  };
+  const calibrateOverview = () => {
+    overviewViewRef.current?.measureInWindow((x, _y, w) => {
+      if (typeof x === 'number' && isFinite(x) && w > 1) {
+        overviewPageXRef.current = x;
+        overviewPageWRef.current = w;
+      }
+    });
+  };
+  const handleDetailLayout = (e: LayoutChangeEvent) => {
+    setDetailWidth(e.nativeEvent.layout.width);
+    calibrateDetail();
+  };
+  const handleOverviewLayout = (e: LayoutChangeEvent) => {
+    setOverviewWidth(e.nativeEvent.layout.width);
+    calibrateOverview();
+  };
   const [freqWidth, setFreqWidth] = useState(300);
   const handleFreqLayout = (e: LayoutChangeEvent) => setFreqWidth(e.nativeEvent.layout.width);
 
@@ -371,15 +431,23 @@ export function WaveformTimeline({
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => {
+      onPanResponderGrant: (evt) => {
         if (!activeRegion) return;
         setIsDragging('start');
         initialSel.current = { start: activeRegion.startPercent, end: activeRegion.endPercent };
+        const px = evt.nativeEvent?.pageX;
+        handleGrabXRef.current = typeof px === 'number' && isFinite(px) ? px : -1;
+        calibrateDetail();
       },
-      onPanResponderMove: (_, gs) => {
+      onPanResponderMove: (evt) => {
         if (!initialSel.current || !activeRegion) return;
-        const realDelta = (gs.dx / detailWidth) * visibleRange;
-        onUpdateHandle(activeRegion.id, initialSel.current.start + realDelta, initialSel.current.end);
+        const w = Math.max(1, detailPageWRef.current || detailWidth);
+        let dPx = 0;
+        const px = evt.nativeEvent?.pageX;
+        if (typeof px === 'number' && isFinite(px) && handleGrabXRef.current >= 0) dPx = px - handleGrabXRef.current;
+        const realDelta = (dPx / w) * visibleRange;
+        const nextStart = Math.max(0, Math.min(initialSel.current.end - 0.002, initialSel.current.start + realDelta));
+        onUpdateHandle(activeRegion.id, nextStart, initialSel.current.end);
       },
       onPanResponderRelease: () => setIsDragging(null),
     })
@@ -389,15 +457,23 @@ export function WaveformTimeline({
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => {
+      onPanResponderGrant: (evt) => {
         if (!activeRegion) return;
         setIsDragging('end');
         initialSel.current = { start: activeRegion.startPercent, end: activeRegion.endPercent };
+        const px = evt.nativeEvent?.pageX;
+        handleGrabXRef.current = typeof px === 'number' && isFinite(px) ? px : -1;
+        calibrateDetail();
       },
-      onPanResponderMove: (_, gs) => {
+      onPanResponderMove: (evt) => {
         if (!initialSel.current || !activeRegion) return;
-        const realDelta = (gs.dx / detailWidth) * visibleRange;
-        onUpdateHandle(activeRegion.id, initialSel.current.start, initialSel.current.end + realDelta);
+        const w = Math.max(1, detailPageWRef.current || detailWidth);
+        let dPx = 0;
+        const px = evt.nativeEvent?.pageX;
+        if (typeof px === 'number' && isFinite(px) && handleGrabXRef.current >= 0) dPx = px - handleGrabXRef.current;
+        const realDelta = (dPx / w) * visibleRange;
+        const nextEnd = Math.min(1, Math.max(initialSel.current.start + 0.002, initialSel.current.end + realDelta));
+        onUpdateHandle(activeRegion.id, initialSel.current.start, nextEnd);
       },
       onPanResponderRelease: () => setIsDragging(null),
     })
@@ -418,7 +494,8 @@ export function WaveformTimeline({
             c: viewStart + visibleRange / 2,
           };
         } else {
-          dragStart.current = viewStart + (evt.nativeEvent.locationX / detailWidth) * visibleRange;
+          const lx = detailLocalX(evt);
+          dragStart.current = viewStart + (lx / Math.max(1, detailPageWRef.current || detailWidth)) * visibleRange;
         }
       },
       onPanResponderMove: (evt, gs) => {
@@ -435,7 +512,7 @@ export function WaveformTimeline({
           onZoom(pinchInfo.current.z * scale, pinchInfo.current.c);
         } else {
           if (regions.length > 1) return;
-          const visualPct = evt.nativeEvent.locationX / detailWidth;
+          const visualPct = detailLocalX(evt) / Math.max(1, detailPageWRef.current || detailWidth);
           const realPct = viewStart + visualPct * visibleRange;
           onDragCreate(dragStart.current, realPct);
         }
@@ -444,7 +521,7 @@ export function WaveformTimeline({
         pinchInfo.current = null;
         // Tap-to-seek: if minimal movement, treat as tap and set playhead
         if (Math.abs(gs.dx) < 5 && Math.abs(gs.dy) < 5 && onTapSeek) {
-          const visualPct = evt.nativeEvent.locationX / Math.max(1, detailWidth);
+          const visualPct = detailLocalX(evt) / Math.max(1, detailPageWRef.current || detailWidth);
           const realPct = viewStart + visualPct * visibleRange;
           const time = Math.max(0, Math.min(totalDuration, realPct * totalDuration));
           onTapSeek(time);
@@ -473,8 +550,8 @@ export function WaveformTimeline({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: (evt) => {
-        const x = evt.nativeEvent.locationX;
-        const pct = Math.max(0, Math.min(1, x / Math.max(1, overviewWidth)));
+        const x = overviewLocalX(evt);
+        const pct = Math.max(0, Math.min(1, x / Math.max(1, overviewPageWRef.current || overviewWidth)));
         const currRange = 1 / zoomLevel;
         const currStart = scrollOffsetRef.current;
         const currEnd = currStart + currRange;
@@ -487,8 +564,8 @@ export function WaveformTimeline({
         }
       },
       onPanResponderMove: (evt) => {
-        const x = evt.nativeEvent.locationX;
-        const pct = Math.max(0, Math.min(1, x / Math.max(1, overviewWidth)));
+        const x = overviewLocalX(evt);
+        const pct = Math.max(0, Math.min(1, x / Math.max(1, overviewPageWRef.current || overviewWidth)));
         const currRange = 1 / zoomLevel;
         if (overviewDragMode.current === 'move') {
           const delta = pct - overviewDragStart.current;
@@ -582,6 +659,7 @@ export function WaveformTimeline({
         <Text style={styles.panelLabelHint}>{t('editor.overviewHint')}</Text>
       </View>
       <View
+        ref={overviewViewRef}
         style={styles.overviewContainer}
         onLayout={handleOverviewLayout}
         {...overviewResponder.panHandlers}
@@ -615,7 +693,7 @@ export function WaveformTimeline({
             }}
           />
         ))}
-        {MOCK_MARKERS.map((m) => {
+        {markersData.map((m) => {
           const p = m.timeSeconds / totalDuration;
           return (
             <View
@@ -645,7 +723,7 @@ export function WaveformTimeline({
               left: overviewPlayheadLeft,
               width: 2,
               marginLeft: -1,
-              backgroundColor: colors.signalActive,
+              backgroundColor: colors.accentPrimary,
               zIndex: 8,
             }}
           />
@@ -752,7 +830,7 @@ export function WaveformTimeline({
         })() : null}
       </View>
 
-      <View style={styles.waveformContainer} onLayout={handleDetailLayout} {...detailResponder.panHandlers}>
+      <View ref={detailViewRef} style={styles.waveformContainer} onLayout={handleDetailLayout} {...detailResponder.panHandlers}>
         <View style={styles.waveformCenter} />
 
         <View style={styles.waveform} pointerEvents="none">
@@ -880,7 +958,7 @@ export function WaveformTimeline({
           </View>
         ) : null}
 
-        {MOCK_MARKERS.map((marker) => {
+        {markersData.map((marker) => {
           const realPercent = marker.timeSeconds / totalDuration;
           if (!isInView(realPercent)) return null;
           const visualPercent = applyZoom(realPercent);
@@ -1226,8 +1304,8 @@ const styles = StyleSheet.create({
   playheadLine: {
     width: 2,
     flex: 1,
-    backgroundColor: '#EE3D3D',
-    shadowColor: '#EE3D3D',
+    backgroundColor: 'colors.accentPrimary',
+    shadowColor: 'colors.accentPrimary',
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.9,
     shadowRadius: 4,
@@ -1236,11 +1314,11 @@ const styles = StyleSheet.create({
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: '#EE3D3D',
+    backgroundColor: 'colors.accentPrimary',
     borderWidth: 2,
     borderColor: colors.background,
     marginBottom: -2,
-    shadowColor: '#EE3D3D',
+    shadowColor: 'colors.accentPrimary',
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.8,
     shadowRadius: 6,
@@ -1254,7 +1332,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 10,
     borderLeftColor: 'transparent',
     borderRightColor: 'transparent',
-    borderBottomColor: '#EE3D3D',
+    borderBottomColor: 'colors.accentPrimary',
     marginTop: -2,
     marginLeft: -6,
   },
@@ -1262,7 +1340,7 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#EE3D3D',
+    backgroundColor: 'colors.accentPrimary',
     marginTop: -2,
     opacity: 0.8,
   },

@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -32,6 +32,32 @@ interface OpenFile {
   isDirty: boolean;
 }
 
+type CutRange = { startMs: number; endMs: number };
+const insideCutMs = (cuts: CutRange[], tMs: number) => cuts.some((c) => tMs >= c.startMs && tMs < c.endMs);
+const jumpOutMs = (cuts: CutRange[], tMs: number) => {
+  let r = tMs;
+  for (const c of cuts) {
+    if (r >= c.startMs && r < c.endMs) r = c.endMs + 20;
+  }
+  return r;
+};
+const rawToVirtualMs = (cuts: CutRange[], tMs: number) => {
+  let v = tMs;
+  for (const c of cuts) {
+    if (tMs >= c.endMs) v -= c.endMs - c.startMs;
+    else if (tMs > c.startMs) v -= tMs - c.startMs;
+  }
+  return v;
+};
+const virtualToRawMs = (cuts: CutRange[], vMs: number) => {
+  let r = vMs;
+  for (const c of cuts) {
+    if (r >= c.startMs) r += c.endMs - c.startMs;
+  }
+  return r;
+};
+const totalCutMs = (cuts: CutRange[]) => cuts.reduce((s, c) => s + (c.endMs - c.startMs), 0);
+
 export default function EditorScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -47,6 +73,12 @@ export default function EditorScreen() {
   const sessionTitle = params.title || 'Session_2026-05-28_01';
   const sessionDuration = params.duration ? parseInt(params.duration, 10) : 120;
 
+  // ===== Виртуальный монтаж (вырезание как в WavePad) =====
+  const [cutRanges, setCutRanges] = useState<CutRange[]>([]);
+  const cutUndoRef = useRef<{ cuts: CutRange[]; regions: unknown[]; chains: unknown; activeRegionId: string | null }[]>([]);
+  const cutRedoRef = useRef<{ cuts: CutRange[]; regions: unknown[]; chains: unknown; activeRegionId: string | null }[]>([]);
+  const virtualDuration = Math.max(0.1, sessionDuration - totalCutMs(cutRanges) / 1000);
+
   const {
     aiState,
     isProcessing,
@@ -57,7 +89,7 @@ export default function EditorScreen() {
     toggleAutoMode,
   } = useAudioEditor();
 
-  const timeline = useTimeline(sessionDuration);
+  const timeline = useTimeline(virtualDuration);
   const chainTemplates = useChainTemplates();
 
   const [openFiles, setOpenFiles] = useState<OpenFile[]>([
@@ -86,6 +118,30 @@ export default function EditorScreen() {
     };
   }, [audioSourceUri]);
   const audioPlayer = useAudioPlayer(audioSourceUri || null);
+
+  // Волна с уже вырезанными фрагментами: строится из уровней записи.
+  const virtualWaveData = useMemo(() => {
+    if (!realWaveData || realWaveData.length < 10) return realWaveData;
+    if (cutRanges.length === 0) return realWaveData;
+    const n = realWaveData.length;
+    const durMs = sessionDuration * 1000;
+    const out: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const tMs = ((i + 0.5) / n) * durMs;
+      let inside = false;
+      for (const c of cutRanges) {
+        if (tMs >= c.startMs && tMs < c.endMs) { inside = true; break; }
+      }
+      if (!inside) out.push(realWaveData[i]);
+    }
+    return out.length >= 10 ? out : realWaveData;
+  }, [realWaveData, cutRanges, sessionDuration]);
+
+  // AI-детекции пересчитываются в смонтированное время.
+  const markerTimes = useMemo(
+    () => MOCK_MARKERS.map((m) => rawToVirtualMs(cutRanges, m.timeSeconds * 1000) / 1000),
+    [cutRanges]
+  );
 
   // Per-tab state persistence
   const tabState = useTabState(activeFileId);
@@ -125,9 +181,10 @@ export default function EditorScreen() {
         playheadTime,
         regionEffectChains: timeline.regionEffectChains,
         activeRegionId: timeline.activeRegionId,
+        cutRanges,
       });
     }
-  }, [activeFileId, tabState, timeline, playheadTime]);
+  }, [activeFileId, tabState, timeline, playheadTime, cutRanges]);
   const autosave = useAutosave(performAutosave, true);
 
   const {
@@ -165,15 +222,26 @@ export default function EditorScreen() {
     goToPrevRegion,
   } = timeline;
 
-  // Sync real audio player position → playhead (when audio loaded)
+  // Sync real audio player position → playhead (виртуальное время) + перескок вырезанных кусков
+  const jumpRef = useRef(0);
   useEffect(() => {
     if (audioPlayer.isLoaded && audioPlayer.isPlaying) {
-      setPlayheadTime(audioPlayer.positionMs / 1000);
+      const rawMs = audioPlayer.positionMs;
+      const hit = cutRanges.find((c) => rawMs >= c.startMs && rawMs < c.endMs - 15);
+      if (hit) {
+        const now = Date.now();
+        if (now - jumpRef.current > 250) {
+          jumpRef.current = now;
+          audioPlayer.seek(hit.endMs + 20);
+        }
+        return;
+      }
+      setPlayheadTime(Math.max(0, Math.min(virtualDuration, rawToVirtualMs(cutRanges, rawMs) / 1000)));
       if (!isPlaying) setIsPlaying(true);
     } else if (audioPlayer.isLoaded && !audioPlayer.isPlaying && isPlaying) {
       setIsPlaying(false);
     }
-  }, [audioPlayer.isLoaded, audioPlayer.isPlaying, audioPlayer.positionMs]);
+  }, [audioPlayer.isLoaded, audioPlayer.isPlaying, audioPlayer.positionMs, cutRanges, virtualDuration, isPlaying]);
 
   // Fallback playback timer for simulation mode (no real audio)
   useEffect(() => {
@@ -204,7 +272,11 @@ export default function EditorScreen() {
         scrollOffset: s.scrollOffset,
         playheadTime: s.playheadTime,
         activeRegionId: s.activeRegionId,
+        cutRanges: (s as { cutRanges?: CutRange[] }).cutRanges,
       });
+      if (Array.isArray((s as { cutRanges?: CutRange[] }).cutRanges)) {
+        setCutRanges((s as { cutRanges?: CutRange[] }).cutRanges as CutRange[]);
+      }
       if (s.playheadTime !== null && s.playheadTime !== undefined) {
         setPlayheadTime(s.playheadTime);
       }
@@ -217,7 +289,78 @@ export default function EditorScreen() {
 
   const activeRegionIndex = activeRegion ? regions.findIndex((r) => r.id === activeRegion.id) : -1;
 
+  const doCut = (region: { startTime: number; endTime: number }) => {
+    const startMs = Math.round(region.startTime * 1000);
+    const endMs = Math.round(region.endTime * 1000);
+    if (endMs - startMs < 150) {
+      showAlert(t('editor.cutTooShortTitle'), t('editor.cutTooShortMsg'));
+      return;
+    }
+    cutUndoRef.current.push({
+      cuts: JSON.parse(JSON.stringify(cutRanges)),
+      regions: JSON.parse(JSON.stringify(regions)),
+      chains: JSON.parse(JSON.stringify(regionEffectChains)),
+      activeRegionId: timeline.activeRegionId,
+    });
+    const sorted: CutRange[] = [...cutRanges, { startMs, endMs }].sort((a, b) => a.startMs - b.startMs);
+    const merged: CutRange[] = [];
+    for (const c of sorted) {
+      const last = merged[merged.length - 1];
+      if (last && c.startMs <= last.endMs + 20) last.endMs = Math.max(last.endMs, c.endMs);
+      else merged.push({ startMs: c.startMs, endMs: c.endMs });
+    }
+    const durRawMs = sessionDuration * 1000;
+    const newTotalMs = durRawMs - totalCutMs(merged);
+    const remapped: unknown[] = [];
+    let newActiveId: string | null = null;
+    const prevRegions = regions as Array<{ id: string; startPercent: number; endPercent: number }>;
+    for (const r of prevRegions) {
+      const rsMs = r.startPercent * durRawMs;
+      const reMs = r.endPercent * durRawMs;
+      if (rsMs >= startMs - 20 && reMs <= endMs + 20) continue; // целиком вырезан — убираем
+      const nvS = Math.max(0, Math.min(newTotalMs, rawToVirtualMs(merged, rsMs)));
+      const nvE = Math.max(0, Math.min(newTotalMs, rawToVirtualMs(merged, reMs)));
+      const clampedS = nvS;
+      const clampedE = Math.max(nvE, clampedS + 50);
+      if (clampedE - clampedS < 50) continue;
+      const region: Record<string, unknown> = {
+        ...(r as Record<string, unknown>),
+        startPercent: clampedS / newTotalMs,
+        endPercent: clampedE / newTotalMs,
+        startTime: clampedS / 1000,
+        endTime: clampedE / 1000,
+        duration: (clampedE - clampedS) / 1000,
+      };
+      remapped.push(region);
+      if (r.id === timeline.activeRegionId) newActiveId = r.id;
+    }
+    if (!newActiveId) newActiveId = (remapped[0] as { id?: string } | undefined)?.id ?? null;
+    setCutRanges(merged);
+    timeline.restoreState({
+      regions: remapped as never,
+      activeRegionId: newActiveId,
+    });
+    setUndoStack((prev) => [...prev, 'cut']);
+    setRedoStack([]);
+    const rawPos = audioPlayer.positionMs;
+    const rawOut = insideCutMs(merged, rawPos) ? jumpOutMs(merged, rawPos) : rawPos;
+    if (rawOut !== rawPos && audioPlayer.isLoaded) audioPlayer.seek(rawOut);
+    setPlayheadTime(Math.max(0, Math.min(newTotalMs / 1000, rawToVirtualMs(merged, rawOut) / 1000)));
+    showAlert(
+      t('editor.cutAppliedTitle'),
+      t('editor.cutAppliedMsg', { dur: ((endMs - startMs) / 1000).toFixed(1) })
+    );
+  };
+
   const handleApplyEffect = (effectId: string, _effectParams?: Record<string, number>) => {
+    if (effectId === 'cut') {
+      if (!activeRegion) {
+        showAlert(t('editor.cutNoSelTitle'), t('editor.cutNoSelMsg'));
+        return;
+      }
+      doCut(activeRegion);
+      return;
+    }
     setUndoStack((prev) => [...prev, effectId]);
     setRedoStack([]);
     if (regions.length > 1) {
@@ -554,6 +697,23 @@ export default function EditorScreen() {
     const last = undoStack[undoStack.length - 1];
     setUndoStack((prev) => prev.slice(0, -1));
     setRedoStack((prev) => [...prev, last]);
+    if (last === 'cut' && cutUndoRef.current.length > 0) {
+      const snap = cutUndoRef.current.pop()!;
+      cutRedoRef.current.push({
+        cuts: JSON.parse(JSON.stringify(cutRanges)),
+        regions: JSON.parse(JSON.stringify(regions)),
+        chains: JSON.parse(JSON.stringify(regionEffectChains)),
+        activeRegionId: timeline.activeRegionId,
+      });
+      setCutRanges(snap.cuts);
+      timeline.restoreState({
+        regions: snap.regions as never,
+        regionEffectChains: snap.chains as never,
+        activeRegionId: snap.activeRegionId,
+      });
+      setPlayheadTime(null);
+      showAlert(t('editor.cutUndoneTitle'), t('editor.cutUndoneMsg'));
+    }
   };
 
   const handleRedo = () => {
@@ -561,15 +721,42 @@ export default function EditorScreen() {
     const last = redoStack[redoStack.length - 1];
     setRedoStack((prev) => prev.slice(0, -1));
     setUndoStack((prev) => [...prev, last]);
+    if (last === 'cut' && cutRedoRef.current.length > 0) {
+      const snap = cutRedoRef.current.pop()!;
+      cutUndoRef.current.push({
+        cuts: JSON.parse(JSON.stringify(cutRanges)),
+        regions: JSON.parse(JSON.stringify(regions)),
+        chains: JSON.parse(JSON.stringify(regionEffectChains)),
+        activeRegionId: timeline.activeRegionId,
+      });
+      setCutRanges(snap.cuts);
+      timeline.restoreState({
+        regions: snap.regions as never,
+        regionEffectChains: snap.chains as never,
+        activeRegionId: snap.activeRegionId,
+      });
+      setPlayheadTime(null);
+    }
   };
 
   const handleTapSeek = (time: number) => {
+    const rawMs = Math.max(0, virtualToRawMs(cutRanges, time * 1000));
     setPlayheadTime(time);
     seekToTime(time);
     // Seek real audio if loaded
     if (audioPlayer.isLoaded) {
-      audioPlayer.seek(time * 1000);
+      audioPlayer.seek(rawMs);
     }
+  };
+
+  const handleNudge = (sec: number) => {
+    const base = playheadTime ?? 0;
+    const v = Math.max(0, Math.min(virtualDuration, base + sec));
+    handleTapSeek(v);
+  };
+
+  const handleJumpStart = () => {
+    handleTapSeek(0);
   };
 
   const handleTogglePlay = () => {
@@ -876,8 +1063,9 @@ export default function EditorScreen() {
         <WaveformTimeline
           selectedMarker={selectedMarker}
           onSelectMarker={setSelectedMarker}
-          totalDuration={sessionDuration}
-          waveData={realWaveData ?? undefined}
+          totalDuration={virtualDuration}
+          waveData={virtualWaveData ?? undefined}
+          markerTimes={markerTimes}
           regions={regions}
           activeRegionId={timeline.activeRegionId}
           onSetActiveRegion={timeline.setActiveRegionId}
@@ -1015,8 +1203,8 @@ export default function EditorScreen() {
 
           <View style={styles.playbackSection}>
             <View style={styles.transportGroup}>
-              <Pressable style={styles.recordBtn}>
-                <View style={styles.recordDot} />
+              <Pressable style={styles.transportBtn} onPress={handleJumpStart} hitSlop={8} accessibilityLabel={t('editor.jumpStart')}>
+                <MaterialIcons name="skip-previous" size={24} color={colors.textPrimary} />
               </Pressable>
               <Pressable
                 style={[
@@ -1025,6 +1213,7 @@ export default function EditorScreen() {
                   isLooping && isPlaying && styles.mainPlayBtnLoop,
                 ]}
                 onPress={handleTogglePlay}
+                hitSlop={6}
               >
                 <MaterialIcons
                   name={isPlaying ? 'pause' : isLooping ? 'loop' : 'play-arrow'}
@@ -1032,30 +1221,14 @@ export default function EditorScreen() {
                   color={colors.background}
                 />
               </Pressable>
-              <Pressable style={styles.stopBtnWp} onPress={() => { setIsPlaying(false); setPlayheadTime(null); if (audioPlayer.isLoaded) { audioPlayer.pause(); audioPlayer.seek(0); } }}>
+              <Pressable style={styles.stopBtnWp} onPress={() => { setIsPlaying(false); setPlayheadTime(null); if (audioPlayer.isLoaded) { audioPlayer.pause(); } }} hitSlop={8}>
                 <View style={styles.stopSquare} />
               </Pressable>
-              <Pressable
-                style={[styles.transportBtn, regions.length > 1 && styles.transportBtnEnabled]}
-                onPress={goToPrevRegion}
-                disabled={regions.length < 2}
-              >
-                <MaterialIcons
-                  name="fast-rewind"
-                  size={22}
-                  color={regions.length > 1 ? colors.textPrimary : colors.textSecondary}
-                />
+              <Pressable style={styles.transportBtn} onPress={() => handleNudge(-5)} hitSlop={8} accessibilityLabel={t('editor.rew5')}>
+                <MaterialIcons name="fast-rewind" size={22} color={colors.textPrimary} />
               </Pressable>
-              <Pressable
-                style={[styles.transportBtn, regions.length > 1 && styles.transportBtnEnabled]}
-                onPress={goToNextRegion}
-                disabled={regions.length < 2}
-              >
-                <MaterialIcons
-                  name="fast-forward"
-                  size={22}
-                  color={regions.length > 1 ? colors.textPrimary : colors.textSecondary}
-                />
+              <Pressable style={styles.transportBtn} onPress={() => handleNudge(5)} hitSlop={8} accessibilityLabel={t('editor.ff5')}>
+                <MaterialIcons name="fast-forward" size={22} color={colors.textPrimary} />
               </Pressable>
             </View>
             <View style={styles.timeDisplay}>
@@ -1122,7 +1295,7 @@ export default function EditorScreen() {
                   // Seek to selection start if scope=selection
                   if (scope === 'selection' && activeRegion) {
                     setPlayheadTime(activeRegion.startTime);
-                    if (audioPlayer.isLoaded) audioPlayer.seek(activeRegion.startTime * 1000);
+                    if (audioPlayer.isLoaded) audioPlayer.seek(Math.max(0, virtualToRawMs(cutRanges, activeRegion.startTime * 1000)));
                   } else {
                     setPlayheadTime(0);
                     if (audioPlayer.isLoaded) audioPlayer.seek(0);
@@ -1512,22 +1685,6 @@ const styles = StyleSheet.create({
     borderColor: colors.surfaceBorder,
   },
   subBtnText: { color: colors.textPrimary, fontSize: 11, fontWeight: '600' },
-  recordBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#4a0d0d',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.aiHighConfidence,
-  },
-  recordDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: colors.aiHighConfidence,
-  },
   stopBtnWp: {
     width: 36,
     height: 36,
