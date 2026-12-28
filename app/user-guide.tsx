@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v9 · 27.12.2026';
+const GUIDE_VERSION = 'v10 · 29.12.2026';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -93,11 +93,15 @@ const GUIDE_RU: GuideSection[] = [
   {
     icon: 'photo-camera',
     color: '#F0D030',
-    title: 'ФОТО-AI',
+    title: 'ФОТО-AI И ФОТОРЕДАКТОР',
     items: [
       'Загрузка фото и анализ на вкладке «Фото AI».',
       'Результаты анализа сохраняются вместе с сессией.',
       'Если камера занята или не запустилась — приложение объяснит это понятным сообщением вместо ошибки.',
+      'Фоторедактор: фильтры (Обычный, Моно, Сепия, Живой, Холодный, Тёплый, Нуар) и коррекции — яркость, контраст, насыщенность, резкость, шумоподавление.',
+      'Картинку можно увеличивать двумя пальцами (пинч) и двигать; двойной тап — увеличение/сброс.',
+      'Вкладка «Лица»: автопоиск или ручное выделение рамкой; список лиц прокручивается.',
+      '«Ножницы» у лица вырезают его и кладут в набор «Лица» библиотеки фото.',
     ],
   },
   {
@@ -202,11 +206,15 @@ const GUIDE_EN: GuideSection[] = [
   {
     icon: 'photo-camera',
     color: '#F0D030',
-    title: 'PHOTO AI',
+    title: 'PHOTO AI AND PHOTO EDITOR',
     items: [
       'Load photos and analyze them on the Photo AI tab.',
       'Analysis results are saved together with the session.',
       'If the camera is busy or fails to start, the app shows a clear message instead of an error.',
+      'Photo editor: filters (Normal, Mono, Sepia, Vivid, Cool, Warm, Noir) and adjustments — brightness, contrast, saturation, sharpen, denoise.',
+      'Zoom the picture with two fingers (pinch) and pan it; double tap zooms in / resets.',
+      'Faces tab: auto-detect or manual frame selection; the faces list scrolls.',
+      'Scissors on a face cuts it out and saves it to the Faces set in the photo library.',
     ],
   },
   {

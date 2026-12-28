@@ -36,13 +36,13 @@ const FILTERS = ['normal', 'mono', 'sepia', 'vivid', 'cool', 'warm', 'noir'];
 // Фильтры — это честная замена коррекций целиком: пиксели реально меняются,
 // а шаг попадает в историю (undo/redo работает).
 const PRESETS: Record<string, Record<string, number>> = {
-  normal: { brightness: 0, contrast: 0, saturation: 0, sharpen: 0, denoise: 0 },
-  mono: { saturation: -100 },
-  sepia: { saturation: -60, brightness: 5 },
-  vivid: { saturation: 40, contrast: 15 },
-  cool: { brightness: -5, saturation: 10 },
-  warm: { brightness: 5, saturation: 10 },
-  noir: { saturation: -100, contrast: 30 },
+  normal: {},
+  mono: {},
+  sepia: {},
+  vivid: { contrast: 12 },
+  cool: {},
+  warm: {},
+  noir: {},
 };
 
 const NEUTRAL: Record<string, number> = { brightness: 0, contrast: 0, saturation: 0, sharpen: 0, denoise: 0 };
@@ -135,6 +135,53 @@ function resizeBitmap(src: Bitmap, maxSide: number): Bitmap {
     }
   }
   return { data: out, width: w, height: h };
+}
+
+// Честные цветовые эффекты фильтров: сепия, моно, нуар, хроматика, холод, тепло
+function applyColorFilter(src: Bitmap, filter: string): Bitmap {
+  if (!filter || filter === 'normal') return src;
+  const { data, width, height } = src;
+  const out = new Uint8Array(data.length);
+  const n = width * height;
+  for (let i = 0; i < n; i++) {
+    const di = i * 4;
+    const r0 = data[di];
+    const g0 = data[di + 1];
+    const b0 = data[di + 2];
+    const luma = 0.299 * r0 + 0.587 * g0 + 0.114 * b0;
+    let r: number;
+    let g: number;
+    let b: number;
+    if (filter === 'mono') {
+      r = luma; g = luma; b = luma;
+    } else if (filter === 'noir') {
+      r = (luma - 128) * 1.35 + 118;
+      g = r; b = r;
+    } else if (filter === 'sepia') {
+      r = luma * 1.08 + 14;
+      g = luma * 0.96 + 5;
+      b = luma * 0.72;
+    } else if (filter === 'cool') {
+      r = r0 * 0.93;
+      g = g0 * 0.99;
+      b = b0 * 1.1 + 8;
+    } else if (filter === 'warm') {
+      r = r0 * 1.07 + 8;
+      g = g0 * 1.01;
+      b = b0 * 0.9;
+    } else if (filter === 'vivid') {
+      r = luma + (r0 - luma) * 1.4;
+      g = luma + (g0 - luma) * 1.4;
+      b = luma + (b0 - luma) * 1.4;
+    } else {
+      r = r0; g = g0; b = b0;
+    }
+    out[di] = clamp8(r);
+    out[di + 1] = clamp8(g);
+    out[di + 2] = clamp8(b);
+    out[di + 3] = data[di + 3] || 255;
+  }
+  return { data: out, width, height };
 }
 
 function applyAdjustments(src: Bitmap, adj: Record<string, number>): Bitmap {
@@ -433,6 +480,7 @@ export default function PhotoEditorScreen() {
   const [faces, setFaces] = useState<FaceBox[]>([]);
   const [activeFaceId, setActiveFaceId] = useState<string | null>(null);
   const [previewUri, setPreviewUri] = useState<string>('');
+  const [renderError, setRenderError] = useState<string | null>(null);
   const [imgAspect, setImgAspect] = useState(0.75);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [histTick, setHistTick] = useState(0);
@@ -460,18 +508,102 @@ export default function PhotoEditorScreen() {
   drawRectRef.current = drawRect;
   const faceIdRef = useRef(1);
   const previewFlipRef = useRef(0);
+  const renderErrShownRef = useRef(false);
   const renderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [zoom, setZoom] = useState({ scale: 1, x: 0, y: 0 });
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const pinchRef = useRef<{ dist: number; scale: number; cx: number; cy: number; ox: number; oy: number } | null>(null);
+  const panLastRef = useRef<{ x: number; y: number } | null>(null);
+  const offsetRef = useRef({ x: 0, y: 0 });
+  const tapRef = useRef({ time: 0, x: 0, y: 0 });
   const aliveRef = useRef(true);
   const histRef = useRef<{ states: Snapshot[]; idx: number }>({ states: [], idx: -1 });
   const faceThumbsRef = useRef<Map<string, string>>(new Map());
 
   // ---- загрузка и подготовка битмапов ----
-  useEffect(() => {
+    // ---- зум превью: пинч двумя пальцами, пан одним, двойной тап — сброс/увеличение ----
+  const resetZoom = useCallback(() => {
+    setZoom({ scale: 1, x: 0, y: 0 });
+    pinchRef.current = null;
+    panLastRef.current = null;
+  }, []);
+
+  const zoomResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => panelRef.current === 'sliders',
+      onMoveShouldSetPanResponder: (e) =>
+        panelRef.current === 'sliders' &&
+        (e.nativeEvent.touches.length > 1 || zoomRef.current.scale > 1),
+      onPanResponderGrant: (e) => {
+        if (panelRef.current !== 'sliders') return;
+        offsetRef.current = { x: e.nativeEvent.pageX - e.nativeEvent.locationX, y: e.nativeEvent.pageY - e.nativeEvent.locationY };
+        const touches = e.nativeEvent.touches;
+        if (touches.length > 1) {
+          const a = touches[0];
+          const b = touches[1];
+          const dist = Math.hypot(b.pageX - a.pageX, b.pageY - a.pageY);
+          const z = zoomRef.current;
+          pinchRef.current = {
+            dist,
+            scale: z.scale,
+            cx: (a.pageX + b.pageX) / 2 - offsetRef.current.x,
+            cy: (a.pageY + b.pageY) / 2 - offsetRef.current.y,
+            ox: z.x,
+            oy: z.y,
+          };
+        }
+      },
+      onPanResponderMove: (e) => {
+        if (panelRef.current !== 'sliders') return;
+        const touches = e.nativeEvent.touches;
+        if (touches.length > 1) {
+          const p = pinchRef.current;
+          if (!p) return;
+          const a = touches[0];
+          const b = touches[1];
+          const dist = Math.hypot(b.pageX - a.pageX, b.pageY - a.pageY);
+          const scale = Math.max(1, Math.min(6, p.scale * (dist / Math.max(20, p.dist))));
+          const cx = (a.pageX + b.pageX) / 2 - offsetRef.current.x;
+          const cy = (a.pageY + b.pageY) / 2 - offsetRef.current.y;
+          const k = scale / p.scale;
+          setZoom({ scale, x: cx - (p.cx - p.ox) * k, y: cy - (p.cy - p.oy) * k });
+        } else if (zoomRef.current.scale > 1) {
+          const last = panLastRef.current;
+          if (last) {
+            const z = zoomRef.current;
+            setZoom({ ...z, x: z.x + (e.nativeEvent.pageX - last.x), y: z.y + (e.nativeEvent.pageY - last.y) });
+          }
+          panLastRef.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+        }
+      },
+      onPanResponderRelease: (e) => {
+        pinchRef.current = null;
+        panLastRef.current = null;
+        if (zoomRef.current.scale <= 1.02) {
+          setZoom({ scale: 1, x: 0, y: 0 });
+          const now = Date.now();
+          const lt = tapRef.current;
+          if (now - lt.time < 320 && Math.hypot(e.nativeEvent.pageX - lt.x, e.nativeEvent.pageY - lt.y) < 28) {
+            setZoom({ scale: 2.5, x: 0, y: 0 });
+            tapRef.current = { time: 0, x: 0, y: 0 };
+          } else {
+            tapRef.current = { time: now, x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+          }
+        }
+      },
+    })
+  ).current;
+
+useEffect(() => {
     aliveRef.current = true;
     let cancelled = false;
     histRef.current = { states: [], idx: -1 };
     setFaces([]);
     faceThumbsRef.current = new Map();
+    resetZoom();
+    renderErrShownRef.current = false;
+    setRenderError(null);
     (async () => {
       try {
         if (Platform.OS === 'web' || !currentUri || !/^file:/.test(currentUri)) {
@@ -491,13 +623,18 @@ export default function PhotoEditorScreen() {
         previewBaseRef.current = resizeBitmap(big, 420);
         setImgAspect(big.width / big.height);
         setPixelOk(true);
+        setRenderError(null);
         setBusy(false);
         renderPreviewNow();
         commitSnapshot();
-      } catch {
+      } catch (e) {
         if (!cancelled) {
           setPixelOk(false);
           setBusy(false);
+          if (Platform.OS !== 'web') {
+            const reason = e instanceof Error ? e.message.slice(0, 120) : 'decode';
+            setRenderError(t('photo.loadFail', { reason }));
+          }
         }
       }
     })();
@@ -515,6 +652,7 @@ export default function PhotoEditorScreen() {
     try {
       let bmp = applyAdjustments(base, adjRef.current);
       bmp = applyDetail(bmp, adjRef.current.sharpen || 0, adjRef.current.denoise || 0);
+      bmp = applyColorFilter(bmp, filterRef.current);
       processedRef.current = bmp;
       if (rotRef.current) bmp = rotateBitmap(bmp, rotRef.current);
       if (flipRef.current) bmp = flipBitmap(bmp);
@@ -526,8 +664,17 @@ export default function PhotoEditorScreen() {
         .then(() => {
           if (aliveRef.current) setPreviewUri(fileUri);
         })
-        .catch(() => {});
-    } catch {}
+        .catch((e: unknown) => {
+          if (!aliveRef.current || renderErrShownRef.current) return;
+          renderErrShownRef.current = true;
+          setRenderError(t('photo.previewFail', { reason: (e && (e as Error).message) || 'write' }));
+        });
+    } catch (e) {
+      if (!aliveRef.current || renderErrShownRef.current) return;
+      renderErrShownRef.current = true;
+      const reason = e instanceof Error ? e.message.slice(0, 120) : 'render';
+      setRenderError(t('photo.previewFail', { reason }));
+    }
   }, []);
 
   const schedulePreview = useCallback(() => {
@@ -617,6 +764,7 @@ export default function PhotoEditorScreen() {
   };
 
   const handleRotate = () => {
+    resetZoom();
     const nr = (rotRef.current + 90) % 360;
     rotRef.current = nr;
     setRotation(nr);
@@ -624,6 +772,7 @@ export default function PhotoEditorScreen() {
   };
 
   const handleFlip = () => {
+    resetZoom();
     const nf = !flipRef.current;
     flipRef.current = nf;
     setFlipH(nf);
@@ -631,6 +780,7 @@ export default function PhotoEditorScreen() {
   };
 
   const handleReset = () => {
+    resetZoom();
     adjRef.current = { ...NEUTRAL };
     filterRef.current = 'normal';
     rotRef.current = 0;
@@ -916,6 +1066,7 @@ export default function PhotoEditorScreen() {
       const ch = Math.max(8, Math.round(f.h * base.height));
       let crop = cropBitmap(base, cx, cy, cw, ch);
       crop = applyAdjustments(crop, adjRef.current);
+      crop = applyColorFilter(crop, filterRef.current);
       if (f.rot) crop = rotateBitmap(crop, f.rot);
       const dir = `${FileSystem.documentDirectory}spectrai_faces`;
       try {
@@ -925,8 +1076,9 @@ export default function PhotoEditorScreen() {
       await writeJpegFile(fileUri, crop, 90);
       addPhotoToSet('set_faces', fileUri, t('photo.facesSetTitle'), 'faces');
       showAlert(t('photo.faceSavedTitle'), t('photo.faceSavedMsg'));
-    } catch {
-      showAlert(t('common.error'), t('photo.faceSavedMsg'));
+    } catch (e) {
+      const reason = e instanceof Error ? e.message.slice(0, 120) : 'cut';
+      showAlert(t('common.error'), t('photo.faceCutFail', { reason }));
     }
   };
 
@@ -942,6 +1094,7 @@ export default function PhotoEditorScreen() {
     try {
       let bmp = applyAdjustments(base, adjRef.current);
       bmp = applyDetail(bmp, adjRef.current.sharpen || 0, adjRef.current.denoise || 0);
+      bmp = applyColorFilter(bmp, filterRef.current);
       if (rotRef.current) bmp = rotateBitmap(bmp, rotRef.current);
       if (flipRef.current) bmp = flipBitmap(bmp);
       const dir = `${FileSystem.documentDirectory}spectrai_edited`;
@@ -1012,6 +1165,10 @@ export default function PhotoEditorScreen() {
         style={styles.previewWrap}
         onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
       >
+        <View
+          style={[styles.zoomArea, { transform: [{ translateX: zoom.x }, { translateY: zoom.y }, { scale: zoom.scale }] }]}
+          {...zoomResponder.panHandlers}
+        >
         {pixelOk && previewUri ? (
           <Image source={{ uri: previewUri }} style={styles.image} contentFit="contain" transition={80} />
         ) : (
@@ -1022,6 +1179,7 @@ export default function PhotoEditorScreen() {
             transition={150}
           />
         )}
+        </View>
 
         {panel === 'faces' && pixelOk && disp ? (
           <View ref={overlayRef} style={StyleSheet.absoluteFill} {...drawResponder.panHandlers}>
@@ -1078,6 +1236,12 @@ export default function PhotoEditorScreen() {
           </View>
         ) : null}
       </View>
+
+      {renderError ? (
+        <Text style={styles.renderError} numberOfLines={3}>
+          {renderError}
+        </Text>
+      ) : null}
 
       {/* Сохранённые коррекции */}
       {presets.length > 0 ? (
@@ -1195,11 +1359,13 @@ export default function PhotoEditorScreen() {
               <MaterialIcons name="bookmark-add" size={14} color="#A371F7" />
               <Text style={styles.savePresetBtnText}>{t('photo.savePresetBtn')}</Text>
             </Pressable>
+            <Text style={styles.panelHint}>{t('photo.zoomHint')}</Text>
           </View>
         ) : null}
 
         {panel === 'faces' ? (
-          <View>
+          <ScrollView nestedScrollEnabled style={styles.panelScroll}>
+            <View>
             <Text style={styles.panelHint}>{t('photo.facesPanelHint')}</Text>
             <View style={styles.facesActions}>
               <Pressable style={styles.detectBtn} onPress={handleAutoDetect} disabled={detecting}>
@@ -1214,7 +1380,7 @@ export default function PhotoEditorScreen() {
             {faces.length === 0 ? (
               <Text style={styles.panelHint}>{t('photo.manualSelectHint')}</Text>
             ) : (
-              <ScrollView style={styles.faceList} nestedScrollEnabled>
+              <View>
                 {faces.map((f, idx) => {
                   const isActive = activeFaceId === f.id;
                   return (
@@ -1254,9 +1420,10 @@ export default function PhotoEditorScreen() {
                     </View>
                   );
                 })}
-              </ScrollView>
+              </View>
             )}
-          </View>
+            </View>
+          </ScrollView>
         ) : null}
       </View>
 
@@ -1418,7 +1585,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accentPrimary,
   },
   detectBtnText: { fontSize: 11, fontWeight: '700', color: colors.background },
-  faceList: { marginTop: spacing.xs, maxHeight: 130 },
+  zoomArea: { flex: 1 },
+  panelScroll: { maxHeight: 230 },
+  renderError: {
+    color: '#F85149',
+    fontSize: 11,
+    lineHeight: 15,
+    paddingHorizontal: spacing.sm,
+    paddingBottom: spacing.xs,
+  },
+  faceList: { marginTop: spacing.xs },
   faceCard: {
     flexDirection: 'row',
     alignItems: 'center',
