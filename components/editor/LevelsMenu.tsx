@@ -203,13 +203,13 @@ export function LevelsMenu({
                     {tool.needsSelection && !hasSelection ? (
                       <View style={styles.reqTag}>
                         <MaterialIcons name="info" size={9} color={colors.aiDetection} />
-                        <Text style={styles.reqTagText}>requires selection</Text>
+                        <Text style={styles.reqTagText}>{t('levels.needsSelectionTag')}</Text>
                       </View>
                     ) : null}
                     {tool.requiresSample && !hasNoiseSample ? (
                       <View style={styles.reqTag}>
                         <MaterialIcons name="info" size={9} color={colors.aiDetection} />
-                        <Text style={styles.reqTagText}>requires noise sample</Text>
+                        <Text style={styles.reqTagText}>{t('levels.needsSampleTag')}</Text>
                       </View>
                     ) : null}
                   </View>

@@ -8,8 +8,10 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLanguage } from '@/hooks/useLanguage';
 
 export default function NotFoundScreen() {
+  const { t } = useLanguage();
   return (
     <SafeAreaView style={styles.container}>
       <LinearGradient
@@ -19,16 +21,16 @@ export default function NotFoundScreen() {
       
       <View style={styles.content}>
         <MaterialIcons name="photo-camera" size={80} color="#FFD700" />
-        <Text style={styles.title}>Page Not Found</Text>
+        <Text style={styles.title}>{t('common.notFoundTitle')}</Text>
         <Text style={styles.message}>
-          The moment you're looking for seems to have been lost in the shadows.
+          {t('common.notFoundMsg')}
         </Text>
         
         <TouchableOpacity 
           style={styles.homeButton}
           onPress={() => router.push('/')}
         >
-          <Text style={styles.homeButtonText}>Return Home</Text>
+          <Text style={styles.homeButtonText}>{t('common.notFoundBack')}</Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>

@@ -363,7 +363,7 @@ export function QRSyncModal({ visible, onClose, presets, onImport, onInvalid }: 
               <View style={styles.scanActions}>
                 <Pressable style={styles.pasteBtn} onPress={pasteFromClipboard}>
                   <MaterialIcons name="content-paste" size={14} color={colors.accentPrimary} />
-                  <Text style={styles.pasteBtnText}>Paste</Text>
+                  <Text style={styles.pasteBtnText}>{t('editor.qrPasteBtn')}</Text>
                 </Pressable>
                 <Pressable
                   style={[styles.importBtn, importText.trim().length === 0 && styles.importBtnDisabled]}

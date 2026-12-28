@@ -104,17 +104,17 @@ export default function PhotoAIScreen() {
             <View style={styles.statCard}>
               <MaterialIcons name="folder" size={16} color={colors.accentPrimary} />
               <Text style={styles.statValue}>{state.datasetCount}</Text>
-              <Text style={styles.statLabel}>media</Text>
+              <Text style={styles.statLabel}>{t('photo.statMedia')}</Text>
             </View>
             <View style={styles.statCard}>
               <MaterialIcons name="image" size={16} color={colors.signalActive} />
               <Text style={styles.statValue}>{state.processedFrames}</Text>
-              <Text style={styles.statLabel}>frames</Text>
+              <Text style={styles.statLabel}>{t('photo.statFrames')}</Text>
             </View>
             <View style={styles.statCard}>
               <MaterialIcons name="auto-awesome" size={16} color={colors.aiDetection} />
               <Text style={styles.statValue}>{state.artifactsFound}</Text>
-              <Text style={styles.statLabel}>artifacts</Text>
+              <Text style={styles.statLabel}>{t('photo.statArtifacts')}</Text>
             </View>
           </View>
 
@@ -158,7 +158,7 @@ export default function PhotoAIScreen() {
 
         <View style={styles.separatorSection}>
           <View style={styles.sepBar} />
-          <Text style={styles.sepText}>INDEPENDENT · SEPARATE FROM AUDIO AI</Text>
+          <Text style={styles.sepText}>{t('photo.indepTag')}</Text>
           <View style={styles.sepBar} />
         </View>
       </ScrollView>
