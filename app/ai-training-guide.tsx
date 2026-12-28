@@ -27,6 +27,8 @@ const SECTIONS: Section[] = [
   { titleKey: 'aiGuide.section8', bodyKey: 'aiGuide.section8Body', icon: 'memory', color: '#D29922' },
   { titleKey: 'aiGuide.section9', bodyKey: 'aiGuide.section9Body', icon: 'sync-alt', color: '#A371F7' },
   { titleKey: 'aiGuide.requirementsTitle', bodyKey: 'aiGuide.requirementsBody', icon: 'article', color: '#F85149', hasCode: true },
+  { titleKey: 'aiGuide.section11', bodyKey: 'aiGuide.section11Body', icon: 'storage', color: '#3FB950', hasCode: true },
+  { titleKey: 'aiGuide.section12', bodyKey: 'aiGuide.section12Body', icon: 'error-outline', color: '#F85149', hasCode: true },
 ];
 
 export default function AITrainingGuideScreen() {
