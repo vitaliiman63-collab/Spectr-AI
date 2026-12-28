@@ -439,6 +439,8 @@ export default function PhotoEditorScreen() {
   const [drawRect, setDrawRect] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
 
   const currentUri = params.uri || '';
+  // Кадр пришёл только что из камеры (с номером) — заголовок и подсказки другие
+  const isNew = params.frameNum != null && params.frameNum !== '';
   const currentTool = TOOLS.find((tool) => tool.id === activeTool);
 
   const baseRef = useRef<Bitmap | null>(null);
