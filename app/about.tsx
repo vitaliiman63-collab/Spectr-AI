@@ -6,6 +6,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { useAlert } from '@/template';
 import { useLanguage } from '@/hooks/useLanguage';
+import Constants from 'expo-constants';
 
 // Юридические страницы открываются модалкой внутри этого экрана (не через router.push):
 // превью OnSpace не подхватывает новые маршруты, поэтому всё живёт в одном файле.
@@ -212,10 +213,22 @@ function LegalOverlay({ pageKey, insets, onClose }: { pageKey: string; insets: {
   );
 }
 
-const APP_VERSION = '1.0.0';
+// Версия — из app.json; номер и дата сборки запекаются workflow при каждой сборке APK.
+const APP_VERSION = Constants.expoConfig?.version || '1.0.0';
 // Почта обратной связи: заменяется на личную почту владельца (одна строка).
 const FEEDBACK_EMAIL = 'vitaliiman@mail.ru';
-const BUILD_NUMBER = '2026.05.30.001';
+
+function formatBuildDate(raw: string): string {
+  if (!raw) return '';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return raw.slice(0, 10);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}`;
+}
+
+const BUILD_NUMBER = process.env.EXPO_PUBLIC_BUILD_NUMBER || '';
+const BUILD_DATE = formatBuildDate(process.env.EXPO_PUBLIC_BUILD_DATE || '');
+const BUILD_INFO = [BUILD_NUMBER, BUILD_DATE].filter(Boolean).join(' · ');
 
 export default function AboutScreen() {
   const insets = useSafeAreaInsets();
@@ -264,7 +277,7 @@ export default function AboutScreen() {
           <View style={styles.versionRow}>
             <Text style={styles.versionLabel}>v{APP_VERSION}</Text>
             <View style={styles.versionDot} />
-            <Text style={styles.buildLabel}>{t('about.build')} {BUILD_NUMBER}</Text>
+            <Text style={styles.buildLabel}>{t('about.build')} {BUILD_INFO || 'dev'}</Text>
           </View>
         </View>
 

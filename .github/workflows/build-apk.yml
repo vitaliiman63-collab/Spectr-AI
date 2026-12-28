@@ -14,6 +14,8 @@ jobs:
     env:
       # Номер сборки запекается в приложение — по нему работает автообновление
       EXPO_PUBLIC_BUILD_NUMBER: ${{ github.run_number }}
+      # Дата сборки запекается в приложение — экран «О приложении»
+      EXPO_PUBLIC_BUILD_DATE: ${{ github.event.head_commit.timestamp || github.run_started_at }}
     steps:
       - uses: actions/checkout@v4
 
