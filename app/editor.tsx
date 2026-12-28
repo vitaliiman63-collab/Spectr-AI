@@ -249,14 +249,14 @@ export default function EditorScreen() {
     if (!isPlaying || isLooping) return;
     const interval = setInterval(() => {
       setPlayheadTime((prev) => {
-        const next = (prev ?? 0) + 0.05;
+        const next = (prev ?? 0) + 0.1;
         if (next >= sessionDuration) {
           setIsPlaying(false);
           return sessionDuration;
         }
         return next;
       });
-    }, 50);
+    }, 100);
     return () => clearInterval(interval);
   }, [isPlaying, isLooping, sessionDuration, audioPlayer.isLoaded]);
 

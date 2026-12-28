@@ -67,7 +67,7 @@ export function useAudioPlayer(sourceUri: string | null) {
     try {
       const { sound, status } = await av.Audio.Sound.createAsync(
         { uri },
-        { shouldPlay: false, progressUpdateIntervalMillis: 20 }
+        { shouldPlay: false, progressUpdateIntervalMillis: 200 }
       );
       soundRef.current = sound;
       const anyStatus: any = status;
@@ -107,19 +107,21 @@ export function useAudioPlayer(sourceUri: string | null) {
           const st: any = await soundRef.current.getStatusAsync();
           if (!mountedRef.current) return;
           if (st?.isLoaded) {
-            setState((s) => ({
-              ...s,
-              positionMs: st.positionMillis ?? s.positionMs,
-              durationMs: st.durationMillis ?? s.durationMs,
-              isPlaying: !!st.isPlaying,
-            }));
+            const pos = st.positionMillis ?? 0;
+            const dur = st.durationMillis ?? 0;
+            const playing = !!st.isPlaying;
+            setState((s) => {
+              // Обновляем только если что-то заметно изменилось — иначе перерисовка зря нагружает UI
+              if (Math.abs(pos - s.positionMs) < 25 && dur === s.durationMs && playing === s.isPlaying) return s;
+              return { ...s, positionMs: pos, durationMs: dur, isPlaying: playing };
+            });
             if (st.didJustFinish) {
               setState((s) => ({ ...s, isPlaying: false, positionMs: 0 }));
               clearTimer();
             }
           }
         } catch {}
-      }, 20);
+      }, 120);
     } catch {}
   }, []);
 

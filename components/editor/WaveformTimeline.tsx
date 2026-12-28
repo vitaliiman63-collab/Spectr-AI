@@ -962,7 +962,6 @@ export function WaveformTimeline({
           const realPercent = marker.timeSeconds / totalDuration;
           if (!isInView(realPercent)) return null;
           const visualPercent = applyZoom(realPercent);
-          const isHigh = marker.confidence >= 0.8;
           const isSelected = selectedMarker === marker.id;
           return (
             <Pressable
@@ -973,9 +972,11 @@ export function WaveformTimeline({
             >
               <View
                 style={[
-                  styles.markerTri,
+                  styles.markerDot,
                   {
-                    borderBottomColor: isHigh ? colors.aiHighConfidence : colors.aiDetection,
+                    backgroundColor: isSelected ? colors.aiHighConfidence : colors.aiDetection,
+                    width: isSelected ? 10 : 8,
+                    height: isSelected ? 10 : 8,
                     opacity: isSelected ? 1 : 0.85,
                   },
                 ]}
@@ -1380,14 +1381,16 @@ const styles = StyleSheet.create({
   handleGripActive: { backgroundColor: '#7CC4FF', transform: [{ scaleY: 1.1 }] },
   gripBar: { width: 7, height: 2, borderRadius: 1, backgroundColor: 'rgba(13,17,23,0.6)' },
   markerHit: { position: 'absolute', top: 0, alignItems: 'center', width: 20, marginLeft: -10, zIndex: 5 },
-  markerTri: {
-    width: 0,
-    height: 0,
-    borderLeftWidth: 6,
-    borderRightWidth: 6,
-    borderBottomWidth: 10,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
+  markerDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.aiDetection,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.4,
+    shadowRadius: 2,
+    elevation: 2,
   },
   markerLine: { width: 1, height: 82, backgroundColor: 'rgba(255,255,255,0.3)' },
   freqZoomChips: {
