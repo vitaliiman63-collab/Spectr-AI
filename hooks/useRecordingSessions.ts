@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as FileSystem from 'expo-file-system';
 
 // Записи пользователя переживают перезапуск приложения: храним список в AsyncStorage.
 const SESSIONS_KEY = '@spectrai_user_sessions';
@@ -115,17 +116,31 @@ export function stopRecording(audioUri?: string): UserSession | null {
   return session;
 }
 
+// Удаляем и сам файл записи с диска — записи не должны копить место вечно.
+async function deleteSessionFiles(uris: (string | undefined)[]) {
+  for (const uri of uris) {
+    if (!uri) continue;
+    try {
+      await FileSystem.deleteAsync(uri, { idempotent: true });
+    } catch {}
+  }
+}
+
 export function deleteUserSession(id: string) {
+  const removed = userSessions.filter((s) => s.id === id);
   userSessions = userSessions.filter((s) => s.id !== id);
   persistUserSessions();
   notify();
+  void deleteSessionFiles(removed.map((s) => s.audioUri));
 }
 
 export function deleteUserSessions(ids: Set<string> | string[]) {
   const set = ids instanceof Set ? ids : new Set(ids);
+  const removed = userSessions.filter((s) => set.has(s.id));
   userSessions = userSessions.filter((s) => !set.has(s.id));
   persistUserSessions();
   notify();
+  void deleteSessionFiles(removed.map((s) => s.audioUri));
 }
 
 export function useRecordingSessions() {

@@ -20,15 +20,6 @@ interface Session {
   audioUri?: string;
 }
 
-const INITIAL_SESSIONS: Session[] = [
-  { id: 'session_001', title: 'Night Session #12', date: '2026-05-28 23:14', duration: 847, detections: 7, maxConfidence: 0.91, preset: 'Ghost Hunt', presetColor: '#A371F7' },
-  { id: 'session_002', title: 'Radio Scan - AM Band', date: '2026-05-27 21:30', duration: 1203, detections: 12, maxConfidence: 0.84, preset: 'Radio Scan', presetColor: '#58A6FF' },
-  { id: 'session_003', title: 'Control Experiment A', date: '2026-05-26 14:05', duration: 600, detections: 2, maxConfidence: 0.67, preset: 'Scientific Control', presetColor: '#3FB950' },
-  { id: 'session_004', title: 'Voice Recording - Interview', date: '2026-05-25 10:22', duration: 1856, detections: 0, maxConfidence: 0, preset: 'Voice Clean', presetColor: '#D29922' },
-  { id: 'session_005', title: 'Basement Investigation', date: '2026-05-24 01:45', duration: 2410, detections: 15, maxConfidence: 0.94, preset: 'Ghost Hunt', presetColor: '#A371F7' },
-  { id: 'session_006', title: 'FM Sweep 88-108', date: '2026-05-23 19:10', duration: 542, detections: 4, maxConfidence: 0.76, preset: 'Radio Scan', presetColor: '#58A6FF' },
-];
-
 function formatDuration(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
@@ -42,7 +33,6 @@ export default function LibraryScreen() {
   const { showAlert } = useAlert();
 
   const rec = useRecordingSessions();
-  const [baseSessions, setBaseSessions] = useState<Session[]>(INITIAL_SESSIONS);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
@@ -58,8 +48,8 @@ export default function LibraryScreen() {
       presetColor: s.presetColor,
       audioUri: s.audioUri,
     }));
-    return [...userAsSessions, ...baseSessions];
-  }, [rec.sessions, baseSessions]);
+    return userAsSessions;
+  }, [rec.sessions]);
 
   const selectedCount = selectedIds.size;
   const allSelected = selectedCount === sessions.length && sessions.length > 0;
@@ -101,7 +91,6 @@ export default function LibraryScreen() {
         onPress: () => {
           const count = selectedIds.size;
           rec.deleteSessions(selectedIds);
-          setBaseSessions((prev) => prev.filter((s) => !selectedIds.has(s.id)));
           setSelectedIds(new Set());
           setSelectMode(false);
           showAlert(t('library.deletedTitle'), t('library.deletedMsg', { count }));
