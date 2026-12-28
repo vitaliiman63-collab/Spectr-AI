@@ -11,14 +11,20 @@ import { useServerOptional } from '@/contexts/ServerContext';
 
 const STORAGE_KEY = '@spectrai_server_config';
 
-interface ServerConfig {
-  mode: 'local' | 'remote';
+type ServerMode = 'local' | 'remote';
+
+interface ServerFields {
   ip: string;
   port: string;
   mask: string;
   gateway: string;
   dns1: string;
   dns2: string;
+}
+
+interface ServerConfig extends ServerFields {
+  mode: ServerMode;
+  banks: { local: ServerFields; remote: ServerFields };
 }
 
 type FullTestState = 'idle' | 'ok' | 'warn' | 'fail';
@@ -36,14 +42,19 @@ const FULL_TEST_ENDPOINTS: Array<{ path: string; method: 'GET' | 'POST'; labelKe
   { path: '/analyze', method: 'POST', labelKey: 'server.epAnalyze' },
 ];
 
-const DEFAULT: ServerConfig = {
-  mode: 'local',
+const DEFAULT_FIELDS: ServerFields = {
   ip: '192.168.1.100',
   port: '5000',
   mask: '255.255.255.0',
   gateway: '192.168.1.1',
   dns1: '8.8.8.8',
   dns2: '1.1.1.1',
+};
+
+const DEFAULT: ServerConfig = {
+  mode: 'local',
+  banks: { local: { ...DEFAULT_FIELDS }, remote: { ...DEFAULT_FIELDS } },
+  ...DEFAULT_FIELDS,
 };
 
 export default function ServerConfigScreen() {
@@ -64,14 +75,49 @@ export default function ServerConfigScreen() {
     AsyncStorage.getItem(STORAGE_KEY)
       .then((data) => {
         if (data) {
-          try { setCfg({ ...DEFAULT, ...JSON.parse(data) }); } catch {}
+          try {
+            const parsed = JSON.parse(data) as any;
+            const banks: ServerConfig['banks'] = {
+              local: { ...DEFAULT_FIELDS },
+              remote: { ...DEFAULT_FIELDS },
+            };
+            if (parsed && parsed.banks) {
+              if (parsed.banks.local) banks.local = { ...DEFAULT_FIELDS, ...parsed.banks.local };
+              if (parsed.banks.remote) banks.remote = { ...DEFAULT_FIELDS, ...parsed.banks.remote };
+            } else if (parsed && parsed.ip !== undefined) {
+              // старый формат (один банк): переносим в банк текущего режима
+              const legacy: ServerFields = {
+                ip: String(parsed.ip ?? DEFAULT_FIELDS.ip),
+                port: String(parsed.port ?? DEFAULT_FIELDS.port),
+                mask: String(parsed.mask ?? DEFAULT_FIELDS.mask),
+                gateway: String(parsed.gateway ?? DEFAULT_FIELDS.gateway),
+                dns1: String(parsed.dns1 ?? DEFAULT_FIELDS.dns1),
+                dns2: String(parsed.dns2 ?? DEFAULT_FIELDS.dns2),
+              };
+              banks[parsed.mode === 'remote' ? 'remote' : 'local'] = legacy;
+            }
+            const mode: ServerMode = parsed && parsed.mode === 'remote' ? 'remote' : 'local';
+            setCfg({ mode, banks, ...banks[mode] });
+          } catch {}
         }
       })
       .catch(() => {});
   }, []);
 
-  const updateField = <K extends keyof ServerConfig>(key: K, value: ServerConfig[K]) => {
-    setCfg((prev) => ({ ...prev, [key]: value }));
+  const updateField = (key: keyof ServerFields, value: string) => {
+    setCfg((prev) => ({
+      ...prev,
+      [key]: value,
+      banks: { ...prev.banks, [prev.mode]: { ...prev.banks[prev.mode], [key]: value } },
+    }));
+    setStatus('unknown');
+  };
+
+  const switchMode = (mode: ServerMode) => {
+    setCfg((prev) => {
+      if (mode === prev.mode) return prev;
+      return { ...prev, mode, ...prev.banks[mode] };
+    });
     setStatus('unknown');
   };
 
@@ -106,56 +152,68 @@ export default function ServerConfigScreen() {
 
   const handleFullTest = async () => {
     setFullTesting(true);
-    const base = `http://${cfg.ip}:${cfg.port}`;
-    const rows: FullTestRow[] = FULL_TEST_ENDPOINTS.map((e) => ({
-      path: e.path, method: e.method, state: 'idle' as FullTestState, ms: null, code: null,
-    }));
-    setFullTest(rows);
-    let okCount = 0;
-    for (let i = 0; i < FULL_TEST_ENDPOINTS.length; i++) {
-      const spec = FULL_TEST_ENDPOINTS[i];
-      const t0 = Date.now();
-      let code: number | null = null;
-      let ms: number | null = null;
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 6000);
-        const init: RequestInit = { method: spec.method, signal: controller.signal };
-        if (spec.method === 'POST') {
-          init.headers = { 'Content-Type': 'application/json' };
-          init.body = JSON.stringify(
-            spec.path === '/generate'
-              ? { prompt: 'ping', max_tokens: 8 }
-              : { data: 'ping' }
-          );
+    try {
+      const base = `http://${cfg.ip}:${cfg.port}`;
+      const rows: FullTestRow[] = FULL_TEST_ENDPOINTS.map((e) => ({
+        path: e.path, method: e.method, state: 'idle' as FullTestState, ms: null, code: null,
+      }));
+      setFullTest(rows);
+      let okCount = 0;
+      for (let i = 0; i < FULL_TEST_ENDPOINTS.length; i++) {
+        const spec = FULL_TEST_ENDPOINTS[i];
+        const t0 = Date.now();
+        let code: number | null = null;
+        let ms: number | null = null;
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 6000);
+          const init: RequestInit = { method: spec.method, signal: controller.signal };
+          if (spec.method === 'POST') {
+            init.headers = { 'Content-Type': 'application/json' };
+            init.body = JSON.stringify(
+              spec.path === '/generate'
+                ? { prompt: 'ping', max_tokens: 8 }
+                : { data: 'ping' }
+            );
+          }
+          const res = await fetch(base + spec.path, init).catch(() => null);
+          clearTimeout(timer);
+          if (res) {
+            code = res.status;
+            try { await res.text(); } catch {}
+          }
+          ms = Date.now() - t0;
+        } catch {
+          ms = Date.now() - t0;
         }
-        const res = await fetch(base + spec.path, init).catch(() => null);
-        clearTimeout(timer);
-        if (res) {
-          code = res.status;
-          try { await res.text(); } catch {}
-        }
-        ms = Date.now() - t0;
-      } catch {
-        ms = Date.now() - t0;
+        const state: FullTestState = code === null ? 'fail' : code < 400 ? 'ok' : 'warn';
+        if (state === 'ok') okCount += 1;
+        rows[i] = { ...rows[i], state, ms, code };
+        setFullTest([...rows]);
       }
-      const state: FullTestState = code === null ? 'fail' : code < 400 ? 'ok' : 'warn';
-      if (state === 'ok') okCount += 1;
-      rows[i] = { ...rows[i], state, ms, code };
-      setFullTest([...rows]);
-    }
-    setFullTesting(false);
-    const total = FULL_TEST_ENDPOINTS.length;
-    if (okCount === total) {
-      showAlert(t('server.fullTestDoneTitle'), t('server.fullTestDoneOk', { total }));
-    } else {
-      showAlert(t('server.fullTestDoneTitle'), t('server.fullTestDonePart', { ok: okCount, total }));
+      const total = FULL_TEST_ENDPOINTS.length;
+      try {
+        if (okCount === total) {
+          showAlert(t('server.fullTestDoneTitle'), t('server.fullTestDoneOk', { total }));
+        } else {
+          showAlert(t('server.fullTestDoneTitle'), t('server.fullTestDonePart', { ok: okCount, total }));
+        }
+      } catch {}
+    } catch (err) {
+      // раньше любая ошибка здесь приводила к падению приложения — теперь показываем её
+      setFullTest([]);
+      try {
+        showAlert(t('server.fullTestDoneTitle'), String((err && (err as Error).message) || err));
+      } catch {}
+    } finally {
+      setFullTesting(false);
     }
   };
 
   const handleSave = async () => {
     try {
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+      const payload = { mode: cfg.mode, ...cfg.banks[cfg.mode], banks: cfg.banks };
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
       if (server) await server.reloadConfig();
       showAlert(t('server.savedTitle'), t('server.savedMsg'));
     } catch {}
@@ -199,7 +257,7 @@ export default function ServerConfigScreen() {
           <View style={styles.modeRow}>
             <Pressable
               style={[styles.modeCard, cfg.mode === 'local' && styles.modeCardActive]}
-              onPress={() => updateField('mode', 'local')}
+              onPress={() => switchMode('local')}
             >
               <MaterialIcons name="computer" size={22} color={cfg.mode === 'local' ? colors.accentPrimary : colors.textSecondary} />
               <Text style={[styles.modeCardText, cfg.mode === 'local' && styles.modeCardTextActive]}>
@@ -208,7 +266,7 @@ export default function ServerConfigScreen() {
             </Pressable>
             <Pressable
               style={[styles.modeCard, cfg.mode === 'remote' && styles.modeCardActive]}
-              onPress={() => updateField('mode', 'remote')}
+              onPress={() => switchMode('remote')}
             >
               <MaterialIcons name="cloud" size={22} color={cfg.mode === 'remote' ? colors.accentPrimary : colors.textSecondary} />
               <Text style={[styles.modeCardText, cfg.mode === 'remote' && styles.modeCardTextActive]}>
