@@ -311,9 +311,9 @@ export function EffectsRack({
                   ]}
                 >
                   {isPreviewingId === activeEffect
-                    ? t('common.close')
+                    ? t('common.stop')
                     : hasSelection
-                    ? `${t('common.preview')} · sel`
+                    ? t('editor.previewSelBtn')
                     : t('common.preview')}
                 </Text>
               </Pressable>
