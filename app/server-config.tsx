@@ -11,6 +11,40 @@ import { useServerOptional } from '@/contexts/ServerContext';
 
 const STORAGE_KEY = '@spectrai_server_config';
 
+// Маска ввода IPv4: только цифры и точки; каждая октета — до 3 цифр и не больше 255;
+// точка проставляется автоматически после полного октета (максимум 4 октеты)
+const maskIp = (raw: string): string => {
+  let out = '';
+  let oct = '';
+  let dots = 0;
+  for (const ch of raw) {
+    if (ch >= '0' && ch <= '9') {
+      if (oct.length >= 3) continue;
+      const next = oct + ch;
+      if (Number(next) > 255) continue;
+      oct = next;
+      out += ch;
+      if (oct.length === 3 && dots < 3) {
+        out += '.';
+        dots += 1;
+        oct = '';
+      }
+    } else if (ch === '.') {
+      if (oct === '' || dots >= 3) continue;
+      out += '.';
+      dots += 1;
+      oct = '';
+    }
+  }
+  return out;
+};
+
+// Порт: только цифры, не длиннее 5 знаков, значение не больше 65535
+const maskPort = (raw: string): string => {
+  const v = raw.replace(/[^0-9]/g, '').slice(0, 5);
+  return v.length > 0 && Number(v) > 65535 ? v.slice(0, -1) : v;
+};
+
 type ServerMode = 'local' | 'remote';
 
 interface ServerFields {
@@ -301,7 +335,8 @@ export default function ServerConfigScreen() {
               <TextInput
                 style={styles.input}
                 value={cfg.ip}
-                onChangeText={(v) => updateField('ip', v)}
+                maxLength={15}
+                onChangeText={(v) => updateField('ip', maskIp(v))}
                 placeholder={t('server.ipPlaceholder')}
                 placeholderTextColor={colors.textMuted}
                 keyboardType="numeric"
@@ -313,7 +348,8 @@ export default function ServerConfigScreen() {
               <TextInput
                 style={styles.input}
                 value={cfg.port}
-                onChangeText={(v) => updateField('port', v)}
+                maxLength={5}
+                onChangeText={(v) => updateField('port', maskPort(v))}
                 placeholder={t('server.portPlaceholder')}
                 placeholderTextColor={colors.textMuted}
                 keyboardType="numeric"
@@ -326,7 +362,8 @@ export default function ServerConfigScreen() {
             <TextInput
               style={styles.input}
               value={cfg.mask}
-              onChangeText={(v) => updateField('mask', v)}
+              maxLength={15}
+              onChangeText={(v) => updateField('mask', maskIp(v))}
               placeholder={t('server.maskPlaceholder')}
               placeholderTextColor={colors.textMuted}
               keyboardType="numeric"
@@ -338,7 +375,8 @@ export default function ServerConfigScreen() {
             <TextInput
               style={styles.input}
               value={cfg.gateway}
-              onChangeText={(v) => updateField('gateway', v)}
+              maxLength={15}
+              onChangeText={(v) => updateField('gateway', maskIp(v))}
               placeholder={t('server.gatewayPlaceholder')}
               placeholderTextColor={colors.textMuted}
               keyboardType="numeric"
@@ -351,7 +389,8 @@ export default function ServerConfigScreen() {
               <TextInput
                 style={styles.input}
                 value={cfg.dns1}
-                onChangeText={(v) => updateField('dns1', v)}
+                maxLength={15}
+                onChangeText={(v) => updateField('dns1', maskIp(v))}
                 placeholder={t('server.dnsPlaceholder')}
                 placeholderTextColor={colors.textMuted}
                 keyboardType="numeric"
@@ -362,7 +401,8 @@ export default function ServerConfigScreen() {
               <TextInput
                 style={styles.input}
                 value={cfg.dns2}
-                onChangeText={(v) => updateField('dns2', v)}
+                maxLength={15}
+                onChangeText={(v) => updateField('dns2', maskIp(v))}
                 placeholder="1.1.1.1"
                 placeholderTextColor={colors.textMuted}
                 keyboardType="numeric"

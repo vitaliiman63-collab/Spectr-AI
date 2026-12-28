@@ -858,7 +858,7 @@ export default function EditorScreen() {
           <MaterialIcons name="arrow-back" size={22} color={colors.textPrimary} />
         </Pressable>
         <View style={styles.headerCenter}>
-          <Text style={styles.headerTitle}>{t('editor.title')}</Text>
+          <Text style={styles.headerTitle} numberOfLines={1}>{t('editor.title')}</Text>
           <Text style={styles.headerSubtitle} numberOfLines={1}>
             {sessionTitle}
           </Text>
@@ -869,7 +869,7 @@ export default function EditorScreen() {
             size={11}
             color={autosave.lastSavedAt ? colors.signalActive : colors.textMuted}
           />
-          <Text style={styles.autosaveText}>{autosave.getRelativeLabel(t)}</Text>
+          <Text style={styles.autosaveText} numberOfLines={1}>{autosave.getRelativeLabel(t)}</Text>
         </View>
         {server && server.config ? (
           <View style={[styles.latencyBadge, { borderColor: server.isConnected ? colors.signalActive : colors.aiHighConfidence }]}>
@@ -1867,6 +1867,7 @@ const styles = StyleSheet.create({
   },
   bottomExportText: { color: colors.background, fontSize: 13, fontWeight: '700' },
   autosaveIndicator: {
+    minWidth: 84,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
