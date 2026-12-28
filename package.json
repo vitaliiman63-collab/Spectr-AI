@@ -1,3 +1,4 @@
+
 {
   "name": "onspace-app",
   "main": "expo-router/entry",
@@ -11,6 +12,7 @@
     "lint": "expo lint"
   },
   "dependencies": {
+    "jpeg-js": "^0.4.4",
     "@expo/metro-runtime": "5.0.4",
     "@expo/vector-icons": "^14.0.0",
     "@react-native-async-storage/async-storage": "2.1.2",

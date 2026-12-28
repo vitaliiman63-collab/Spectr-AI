@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, FlatList, Pressable, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +8,7 @@ import { Image } from 'expo-image';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useAlert } from '@/template';
+import { usePhotoStore, deletePhotoSets } from '@/services/photoStore';
 
 interface PhotoSet {
   id: string;
@@ -18,13 +20,6 @@ interface PhotoSet {
   thumbUri: string;
 }
 
-const INITIAL: PhotoSet[] = [
-  { id: 'ps_001', title: 'Гараж · 18:42', date: '2026-05-28', frameCount: 12, artifactCount: 4, category: 'faces', thumbUri: 'https://images.unsplash.com/photo-1518709268805-4e9042af2176?w=400' },
-  { id: 'ps_002', title: 'Двор · 21:15', date: '2026-05-27', frameCount: 24, artifactCount: 9, category: 'text', thumbUri: 'https://images.unsplash.com/photo-1519681393784-d120267933ba?w=400' },
-  { id: 'ps_003', title: 'Комната · 03:22', date: '2026-05-26', frameCount: 18, artifactCount: 2, category: 'faces', thumbUri: 'https://images.unsplash.com/photo-1502134249126-9f3755a50d78?w=400' },
-  { id: 'ps_004', title: 'Улица · 14:07', date: '2026-05-25', frameCount: 30, artifactCount: 12, category: 'edited', thumbUri: 'https://images.unsplash.com/photo-1444927714506-8492d94b4e3d?w=400' },
-];
-
 type Filter = 'all' | 'faces' | 'text' | 'edited';
 
 export default function PhotoLibraryScreen() {
@@ -33,7 +28,7 @@ export default function PhotoLibraryScreen() {
   const { t } = useLanguage();
   const { showAlert } = useAlert();
 
-  const [sets, setSets] = useState<PhotoSet[]>(INITIAL);
+  const { sets } = usePhotoStore();
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<Filter>('all');
@@ -57,7 +52,7 @@ export default function PhotoLibraryScreen() {
         text: t('common.delete'),
         style: 'destructive',
         onPress: () => {
-          setSets((prev) => prev.filter((s) => !selectedIds.has(s.id)));
+          deletePhotoSets(selectedIds);
           setSelectedIds(new Set());
           setSelectMode(false);
         },

@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView, Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system';
@@ -16,6 +17,7 @@ try {
 import { useLanguage } from '@/hooks/useLanguage';
 import { useAlert } from '@/template';
 import { usePhotoAI, generateMockFrames, FrameData, ArtifactType } from '@/hooks/usePhotoAI';
+import { addPhotoSet } from '@/services/photoStore';
 
 const ARTIFACT_META: Record<ArtifactType, { color: string; icon: keyof typeof MaterialIcons.glyphMap; labelKey: string }> = {
   face: { color: '#F0D030', icon: 'face', labelKey: 'photo.artifactFace' },
@@ -124,15 +126,25 @@ export default function PhotoCaptureScreen() {
       const newFrames = realUris.length > 0
         ? realUris.slice(0, frameCount).map((uri, idx) => {
             const mock = generateMockFrames(1)[0];
-            return { ...mock, id: `real_${idx}_${Date.now()}`, uri, index: idx + 1 };
+            return { ...mock, id: `real_${idx}_${Date.now()}`, uri, index: idx + 1, artifact: 'none' as ArtifactType, confidence: 0 };
           })
         : generateMockFrames(frameCount);
       capturedUrisRef.current = [];
       setFrames(newFrames);
       recordFrameProcessing(newFrames);
+      if (realUris.length > 0) {
+        const d = new Date();
+        const hm = `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+        addPhotoSet({
+          title: `${t('photo.setDefaultTitle')} · ${hm}`,
+          uris: newFrames.map((f) => f.uri),
+          category: 'edited',
+          artifactCount: 0,
+        });
+      }
       setProcessing(false);
       const empty = newFrames.filter((f) => f.artifact === 'none').length;
-      if (empty > 0) {
+      if (empty > 0 && realUris.length === 0) {
         showAlert(t('photo.autoCleanTitle'), t('photo.autoCleanMsg', { count: empty }), [
           { text: t('photo.autoCleanKeepBtn'), style: 'cancel' },
           {
