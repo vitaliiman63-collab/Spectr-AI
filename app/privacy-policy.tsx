@@ -7,7 +7,7 @@ import { colors, spacing, borderRadius } from '@/constants/theme';
 import { useLanguage } from '@/hooks/useLanguage';
 
 // Все юридические экраны собраны в один маршрут /privacy-policy с параметром page.
-// Причина: превью OnSpace регистрирует маршруты один раз при старте и не подхватывает
+// Причина: среда предпросмотра регистрирует маршруты один раз при старте и не подхватывает
 // новые файлы — а этот маршрут существовал в шаблоне с самого начала.
 const FEEDBACK_EMAIL = 'vitaliiman@mail.ru';
 

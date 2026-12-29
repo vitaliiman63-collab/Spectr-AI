@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "onspace-app",
-    "slug": "onspace-app",
+    "name": "SpectrAI",
+    "slug": "spectrai",
     "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/logo.png",
-    "scheme": "onspaceapp",
+    "scheme": "spectrai",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {

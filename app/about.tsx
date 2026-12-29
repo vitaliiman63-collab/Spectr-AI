@@ -9,7 +9,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 import Constants from 'expo-constants';
 
 // Юридические страницы открываются модалкой внутри этого экрана (не через router.push):
-// превью OnSpace не подхватывает новые маршруты, поэтому всё живёт в одном файле.
+// среда предпросмотра не подхватывает новые маршруты, поэтому всё живёт в одном файле.
 type LegalSection = { icon: string; title: string; items: string[] };
 type LegalPageData = { titleRu: string; titleEn: string; sectionsRu: LegalSection[]; sectionsEn: LegalSection[] };
 
