@@ -601,6 +601,8 @@ export default function PhotoEditorScreen() {
   const [originalUri, setOriginalUri] = useState('');
   const [originalHold, setOriginalHold] = useState(false);
   const origHoldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const originalHoldRef = useRef(false);
+  const holdStartRef = useRef<{ x: number; y: number } | null>(null);
   const prevOriginalUriRef = useRef<string>('');
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
@@ -653,9 +655,13 @@ export default function PhotoEditorScreen() {
         if (panelRef.current !== 'sliders') return;
         offsetRef.current = { x: e.nativeEvent.pageX - e.nativeEvent.locationX, y: e.nativeEvent.pageY - e.nativeEvent.locationY };
         const touches = e.nativeEvent.touches;
-        if (touches.length === 1 && zoomRef.current.scale <= 1.02) {
+        if (touches.length === 1) {
           if (origHoldTimerRef.current) clearTimeout(origHoldTimerRef.current);
-          origHoldTimerRef.current = setTimeout(() => setOriginalHold(true), 180);
+          holdStartRef.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+          origHoldTimerRef.current = setTimeout(() => {
+            originalHoldRef.current = true;
+            setOriginalHold(true);
+          }, 180);
         }
         if (touches.length > 1) {
           const a = touches[0];
@@ -675,6 +681,17 @@ export default function PhotoEditorScreen() {
       onPanResponderMove: (e) => {
         if (panelRef.current !== 'sliders') return;
         const touches = e.nativeEvent.touches;
+        const hs = holdStartRef.current;
+        if (origHoldTimerRef.current && hs) {
+          if (Math.hypot(e.nativeEvent.pageX - hs.x, e.nativeEvent.pageY - hs.y) > 10) {
+            clearTimeout(origHoldTimerRef.current);
+            origHoldTimerRef.current = null;
+            holdStartRef.current = null;
+          }
+        } else if (originalHoldRef.current) {
+          originalHoldRef.current = false;
+          setOriginalHold(false);
+        }
         if (touches.length > 1) {
           const p = pinchRef.current;
           if (!p) return;
@@ -702,6 +719,8 @@ export default function PhotoEditorScreen() {
           clearTimeout(origHoldTimerRef.current);
           origHoldTimerRef.current = null;
         }
+        originalHoldRef.current = false;
+        holdStartRef.current = null;
         setOriginalHold(false);
         diagLog('photo', `zoom s:${zoomRef.current.scale.toFixed(2)} x:${Math.round(zoomRef.current.x)} y:${Math.round(zoomRef.current.y)}`);
         if (zoomRef.current.scale <= 1.02) {

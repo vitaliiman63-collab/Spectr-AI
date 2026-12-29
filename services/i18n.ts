@@ -549,7 +549,7 @@ const ru: TranslationDict = {
     filter_vivid: 'Живой',
     filter_cool: 'Холодный',
     filter_warm: 'Тёплый',
-    filter_noir: 'Нуар',
+    filter_noir: 'Ч/Б',
     previewFail: 'Превью не обновляется. Причина: {reason}',
     loadFail: 'Не удалось подготовить фото: {reason}',
     faceCutFail: 'Не удалось вырезать лицо: {reason}',
