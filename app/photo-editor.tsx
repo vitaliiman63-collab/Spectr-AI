@@ -1413,16 +1413,29 @@ useEffect(() => {
           {...zoomResponder.panHandlers}
         >
         {pixelOk && previewUri ? (
-          <Image
-            source={{ uri: originalHold && originalUri ? originalUri : previewUri }}
-            style={styles.image}
-            contentFit="contain"
-            transition={80}
-            onError={(e) => {
-              const msg = ((e && (e as { nativeEvent?: { error?: string } }).nativeEvent?.error) || 'load').slice(0, 60);
-              diagLog('photo', `imgERR:${msg}`, 'error');
-            }}
-          />
+          <>
+            <Image
+              source={{ uri: previewUri }}
+              style={styles.image}
+              contentFit="contain"
+              transition={80}
+              onError={(e) => {
+                const msg = ((e && (e as { nativeEvent?: { error?: string } }).nativeEvent?.error) || 'load').slice(0, 60);
+                diagLog('photo', `imgERR:${msg}`, 'error');
+              }}
+            />
+            {/* Оригинал для «До/После»: всегда смонтирован, декодируется заранее —
+                переключение мгновенное, без фриза при смене source */}
+            {originalUri ? (
+              <Image
+                source={{ uri: originalUri }}
+                style={[styles.image, styles.imageOverlay, { opacity: originalHold ? 1 : 0 }]}
+                contentFit="contain"
+                transition={0}
+                pointerEvents="none"
+              />
+            ) : null}
+          </>
         ) : (
           <Image
             source={{ uri: currentUri || FALLBACK_URI }}
@@ -1744,6 +1757,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   image: { width: '100%', height: '100%' },
+  imageOverlay: { position: 'absolute', left: 0, top: 0 },
   busyOverlay: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
