@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 // Автообновление SpectrAI: каждая сборка GitHub Actions публикуется как релиз
 // build-<номер>, приложение сверяет номер со своей сборкой и предлагает APK.
 
-const REPO = 'vitaliiman63-collab/onspace-9b0d8m-32687';
+const REPO = 'vitaliiman63-collab/Spectr-AI';
 const LATEST_RELEASE_API = `https://api.github.com/repos/${REPO}/releases/latest`;
 const RELEASES_PAGE = `https://github.com/${REPO}/releases`;
 const STORE_KEY = '@spectrai_update_state';
