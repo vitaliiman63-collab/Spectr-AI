@@ -104,7 +104,7 @@ export default function QuickStartScreen() {
       return;
     }
     // Реальный старт записи с микрофона: без этого «сессия» была только табличкой
-    const started = await mic.start('m4a');
+    const started = await mic.start('wav', 30);
     if (!started) {
       showAlert(
         t('common.error'),

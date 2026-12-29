@@ -13,8 +13,11 @@ import type { RecordingOptions } from 'expo-audio';
 import AudioModule from 'expo-audio/build/AudioModule';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { diagLog } from '@/services/diagnostics';
+import SpectraiPcm from '../modules/spectrai-pcm';
 
 export type RecordFormat = 'wav' | 'mp3' | 'm4a';
+
+export const RECORD_MAX_SEC = 30;
 
 export interface RecordingResult {
   uri: string;
@@ -50,6 +53,8 @@ let engineState: EngineState = {
 
 const engineListeners: Set<() => void> = new Set();
 let recorderRef: any = null;
+let pcmActive = false;
+let pcmMaxDurationSec: number | null = null;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let meteringMissingSince: number | null = null;
 
@@ -123,7 +128,7 @@ async function requestPermissionCore(): Promise<boolean> {
   }
 }
 
-async function startCore(format: RecordFormat = 'm4a'): Promise<boolean> {
+async function startCore(format: RecordFormat = 'm4a', maxDurationSec?: number): Promise<boolean> {
   if (engineState.isRecording) return true; // уже пишем — тот же микрофон
   if (Platform.OS === 'web') {
     // Браузер: expo-audio не поддерживает запись. Отдаём понятный код ошибки,
@@ -136,6 +141,42 @@ async function startCore(format: RecordFormat = 'm4a'): Promise<boolean> {
     if (!granted) {
       diagLog('rec', 'start:permission-denied', 'error');
       patchEngine({ error: 'permission' });
+      return false;
+    }
+  }
+  // --- Нативный PCM-путь (wav): реальные отсчёты для волны и очистки звука ---
+  if (format === 'wav' && Platform.OS === 'android') {
+    try {
+      const ok = SpectraiPcm.start(44100);
+      if (!ok) {
+        diagLog('rec', 'start-failed:pcm-init', 'error');
+        patchEngine({ error: 'start-failed', isRecording: false, startedAt: null, level: 0 });
+        return false;
+      }
+      pcmActive = true;
+      pcmMaxDurationSec = maxDurationSec ?? null;
+      meteringMissingSince = null;
+      currentLevels = [];
+      patchEngine({ isRecording: true, startedAt: Date.now(), level: 0, error: null });
+      pollTimer = setInterval(() => {
+        let raw = 0;
+        try { raw = SpectraiPcm.getLevel() ?? 0; } catch { raw = 0; }
+        raw = Math.max(0, Math.min(1, raw));
+        const prev = engineState.level;
+        const nextLevel = raw > prev ? raw : prev * 0.82 + raw * 0.18;
+        currentLevels.push(Math.round(nextLevel * 100) / 100);
+        if (currentLevels.length > 3600) currentLevels.shift();
+        patchEngine({ level: nextLevel });
+        if (pcmMaxDurationSec && (Date.now() - (engineState.startedAt ?? 0)) / 1000 >= pcmMaxDurationSec) {
+          void stopCore();
+        }
+      }, POLL_INTERVAL_MS);
+      diagLog('rec', 'start:pcm 44.1kHz mono16 wav');
+      return true;
+    } catch (e) {
+      const reason = e instanceof Error ? e.message.slice(0, 100) : 'unknown';
+      diagLog('rec', `start-failed:${reason}`, 'error');
+      patchEngine({ error: 'start-failed', isRecording: false, startedAt: null, level: 0 });
       return false;
     }
   }
@@ -203,6 +244,35 @@ async function startCore(format: RecordFormat = 'm4a'): Promise<boolean> {
 }
 
 async function stopCore(): Promise<RecordingResult | null> {
+  if (pcmActive) {
+    pcmActive = false;
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+    let res: { uri: string | null; durationSec: number; sampleRate: number; levels: number[] } | null = null;
+    try {
+      res = SpectraiPcm.stop();
+    } catch (e) {
+      diagLog('rec', 'stop-failed:pcm', 'error');
+    }
+    patchEngine({ isRecording: false, startedAt: null, level: 0 });
+    if (res && Array.isArray(res.levels) && res.levels.length > 1) {
+      currentLevels = res.levels;
+    }
+    const uri = res?.uri ?? null;
+    const durationSec = res?.durationSec ?? 0;
+    diagLog('rec', `stop:${durationSec.toFixed(1)}s file:${uri ? 'ok' : 'null'}${uri ? ' ' + uri.slice(-40) : ''}`, uri ? 'info' : 'error');
+    if (uri && currentLevels.length > 1) {
+      waveLevelsByUri.set(uri, [...currentLevels]);
+      try {
+        await AsyncStorage.setItem(uriKey(uri), JSON.stringify(currentLevels));
+      } catch {}
+    }
+    currentLevels = [];
+    if (!uri) return null;
+    return { uri, durationSec, format: 'wav', createdAt: Date.now() };
+  }
   const recorder = recorderRef;
   if (!recorder || !engineState.isRecording) return null;
   if (pollTimer) {
