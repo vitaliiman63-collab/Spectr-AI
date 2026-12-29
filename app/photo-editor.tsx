@@ -5,13 +5,14 @@ import { Buffer as BufferPonyfill } from 'buffer';
 if (typeof (globalThis as { Buffer?: unknown }).Buffer === 'undefined') {
   (globalThis as { Buffer?: unknown }).Buffer = BufferPonyfill;
 }
-import { View, Text, Pressable, StyleSheet, ScrollView, Platform, PanResponder } from 'react-native';
+import { View, Text, Pressable, StyleSheet, ScrollView, Platform, PanResponder, Image as RNImage } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 // @ts-ignore — jpeg-js не поставляет типов, есть локальная декларация
 import jpegLib from 'jpeg-js';
 import { colors, spacing, borderRadius } from '@/constants/theme';
@@ -617,10 +618,30 @@ useEffect(() => {
           setBusy(false);
           return;
         }
-        const b64 = await FileSystem.readAsStringAsync(currentUri, {
+        // Нативный ресайз оригинала до рабочей копии (expo-image-manipulator).
+        // Раньше оригинал декодировался в JS (jpeg-js) — на слабых телефонах
+        // это занимало до 30 секунд и вызывало нехватку памяти.
+        let workUri = currentUri;
+        try {
+          const size: { w: number; h: number } = await new Promise((resolve, reject) => {
+            RNImage.getSize(currentUri, (w, h) => resolve({ w, h }), reject);
+          });
+          const maxSide = Math.max(size.w, size.h);
+          if (Number.isFinite(maxSide) && maxSide > 1600) {
+            const k = 1600 / maxSide;
+            const rendered = await ImageManipulator.manipulate(currentUri)
+              .resize({ width: Math.max(1, Math.round(size.w * k)), height: Math.max(1, Math.round(size.h * k)) })
+              .renderAsync();
+            const saved = await rendered.saveAsync({ compress: 0.92, format: SaveFormat.JPEG });
+            workUri = saved.uri;
+          }
+        } catch (sizeErr) {
+          // не удалось узнать размеры или выполнить ресайз — читаем оригинал как есть
+        }
+        const b64 = await FileSystem.readAsStringAsync(workUri, {
           encoding: FileSystem.EncodingType.Base64,
         });
-        const decoded = jpegLib.decode(base64ToBytes(b64), { useTArray: true, maxMemoryUsageInMB: 640 });
+        const decoded = jpegLib.decode(base64ToBytes(b64), { useTArray: true, maxMemoryUsageInMB: 320 });
         if (!decoded || !decoded.data || decoded.data.length === 0) throw new Error('decode');
         let big: Bitmap = { data: new Uint8Array(decoded.data), width: decoded.width, height: decoded.height };
         if (Math.max(big.width, big.height) > 1600) big = resizeBitmap(big, 1600);
@@ -1120,9 +1141,16 @@ useEffect(() => {
   };
 
   const handleShare = async () => {
-    if (!pixelOk || !previewUri) return;
+    if (!pixelOk || !baseRef.current) return;
     try {
-      await Sharing.shareAsync(previewUri, { mimeType: 'image/jpeg', dialogTitle: t('photo.editorTitle') });
+      let shareBmp = applyAdjustments(baseRef.current, adjRef.current);
+      shareBmp = applyDetail(shareBmp, adjRef.current.sharpen || 0, adjRef.current.denoise || 0);
+      shareBmp = applyColorFilter(shareBmp, filterRef.current);
+      if (rotRef.current) shareBmp = rotateBitmap(shareBmp, rotRef.current);
+      if (flipRef.current) shareBmp = flipBitmap(shareBmp);
+      const shareUri = `${FileSystem.cacheDirectory}spectrai_share_${Date.now()}.jpg`;
+      await writeJpegFile(shareUri, shareBmp, 88);
+      await Sharing.shareAsync(shareUri, { mimeType: 'image/jpeg', dialogTitle: t('photo.editorTitle') });
     } catch {
       try {
         const info = TOOLS.map((tool) => `${tool.id}=${adjustments[tool.id] ?? 0}`).join(', ');
