@@ -698,7 +698,7 @@ export default function PhotoEditorScreen() {
           const a = touches[0];
           const b = touches[1];
           const dist = Math.hypot(b.pageX - a.pageX, b.pageY - a.pageY);
-          const scale = Math.max(1, Math.min(6, p.scale * (dist / Math.max(20, p.dist))));
+          const scale = Math.max(1, Math.min(10, p.scale * (dist / Math.max(20, p.dist))));
           const cx = (a.pageX + b.pageX) / 2 - offsetRef.current.x;
           const cy = (a.pageY + b.pageY) / 2 - offsetRef.current.y;
           const k = scale / p.scale;
@@ -715,6 +715,9 @@ export default function PhotoEditorScreen() {
       onPanResponderRelease: (e) => {
         pinchRef.current = null;
         panLastRef.current = null;
+        if (zoomRef.current.scale > 1.02) {
+          void renderPreviewNow(true);
+        }
         if (origHoldTimerRef.current) {
           clearTimeout(origHoldTimerRef.current);
           origHoldTimerRef.current = null;
@@ -728,7 +731,7 @@ export default function PhotoEditorScreen() {
           const now = Date.now();
           const lt = tapRef.current;
           if (now - lt.time < 320 && Math.hypot(e.nativeEvent.pageX - lt.x, e.nativeEvent.pageY - lt.y) < 28) {
-            setZoom(clampZoomRef.current({ scale: 2.5, x: 0, y: 0 }));
+            setZoom(clampZoomRef.current({ scale: 3, x: 0, y: 0 }));
             tapRef.current = { time: 0, x: 0, y: 0 };
           } else {
             tapRef.current = { time: now, x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
@@ -835,8 +838,8 @@ useEffect(() => {
   }, [currentUri]);
 
   // ---- рендер превью (живой отклик, ~420px) ----
-  const renderPreviewNow = useCallback(async () => {
-    const base = previewBaseRef.current;
+  const renderPreviewNow = useCallback(async (hiRes?: boolean) => {
+    const base = (hiRes && baseRef.current) || previewBaseRef.current;
     if (!base) return;
     try {
       let bmp = applyAdjustments(base, adjRef.current);

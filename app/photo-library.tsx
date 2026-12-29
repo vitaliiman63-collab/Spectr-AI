@@ -101,10 +101,14 @@ export default function PhotoLibraryScreen() {
           else router.push({ pathname: '/photo-editor', params: { source: 'set', uri: item.thumbUri, frameNum: '1' } });
         }}
         onLongPress={() => {
-          if (!selectMode) {
-            setSelectMode(true);
-            setSelectedIds(new Set([item.id]));
+          if (selectMode) {
+            toggleSelect(item.id);
+            return;
           }
+          showAlert(t('photoLib.deleteTitle'), t('photoLib.deleteSetMsg', { title: item.title }), [
+            { text: t('common.cancel'), style: 'cancel' },
+            { text: t('common.delete'), style: 'destructive', onPress: () => deletePhotoSets([item.id]) },
+          ]);
         }}
       >
         <Image source={{ uri: item.thumbUri }} style={styles.cardImg} contentFit="cover" transition={150} />
