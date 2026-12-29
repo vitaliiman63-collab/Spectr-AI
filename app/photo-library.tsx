@@ -8,7 +8,8 @@ import { Image } from 'expo-image';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useAlert } from '@/template';
-import { usePhotoStore, deletePhotoSets } from '@/services/photoStore';
+import * as ImagePicker from 'expo-image-picker';
+import { usePhotoStore, deletePhotoSets, addPhotoSet } from '@/services/photoStore';
 
 interface PhotoSet {
   id: string;
@@ -58,6 +59,25 @@ export default function PhotoLibraryScreen() {
         },
       },
     ]);
+  };
+
+  const handleImport = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        quality: 1,
+      });
+      if (result.canceled) return;
+      const uris = (result.assets ?? []).map((a) => a.uri).filter(Boolean);
+      if (uris.length === 0) return;
+      const now = new Date();
+      const hhmm = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+      addPhotoSet({ title: `${t('photoLib.importSetTitle')} · ${hhmm}`, uris, category: 'edited' });
+      showAlert(t('photoLib.importDoneTitle'), t('photoLib.importDoneMsg', { count: uris.length }));
+    } catch {
+      showAlert(t('common.error'), t('photoLib.importFail'));
+    }
   };
 
   const filterChip = (key: Filter, labelKey: string, icon: keyof typeof MaterialIcons.glyphMap) => (
@@ -120,6 +140,9 @@ export default function PhotoLibraryScreen() {
           <Text style={styles.headerTitle}>{t('photoLib.title')}</Text>
           <Text style={styles.headerSubtitle}>{t('photoLib.setsCount', { count: sets.length })}</Text>
         </View>
+        <Pressable onPress={handleImport} hitSlop={6} style={styles.headerBtn}>
+          <MaterialIcons name="add-photo-alternate" size={16} color={colors.accentPrimary} />
+        </Pressable>
         <Pressable
           onPress={() => { setSelectMode(!selectMode); setSelectedIds(new Set()); }}
           hitSlop={6}

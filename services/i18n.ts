@@ -827,6 +827,10 @@ const ru: TranslationDict = {
     filterFaces: 'Лица',
     filterText: 'Текст',
     filterEdited: 'Обработ.',
+    importSetTitle: 'Импорт',
+    importDoneTitle: 'Импорт завершён',
+    importDoneMsg: '{count} фото добавлено в набор',
+    importFail: 'Не удалось импортировать фото',
   
     openBtn: 'Открыть библиотеку',
     openDesc: 'Наборы фото для анализа',
@@ -2232,6 +2236,10 @@ const en: TranslationDict = {
     deleteTitle: 'Delete sets?',
     deleteMsg: '{count} sets will be deleted',
     deleteBtn: 'Delete',
+    importSetTitle: 'Import',
+    importDoneTitle: 'Import complete',
+    importDoneMsg: '{count} photos added to set',
+    importFail: 'Failed to import photos',
   },
   aiGuide: {
     copyBtn: 'Copy',
