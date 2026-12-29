@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { loadAIState, saveAIState, calculateLearningProgress, suggestSettings, AILearningState, NoiseProfile } from '@/services/aiProcessor';
+import { enhanceWavUri, EnhanceResult } from '@/services/audio-enhance';
+import { diagLog } from '@/services/diagnostics';
 
 export function useAudioEditor() {
   const [aiState, setAiState] = useState<AILearningState | null>(null);
@@ -21,34 +23,28 @@ export function useAudioEditor() {
     });
   }, []);
 
-  const processAudio = useCallback(async (profileId?: string) => {
+  // Реальная очистка звука: WAV → спектральное вычитание шума → новый WAV.
+  const processWav = useCallback(async (uri: string): Promise<EnhanceResult | null> => {
     setIsProcessing(true);
     setProcessProgress(0);
-
-    const interval = setInterval(() => {
-      setProcessProgress((p) => {
-        if (p >= 100) {
-          clearInterval(interval);
-          return 100;
-        }
-        return p + Math.random() * 15 + 5;
-      });
-    }, 200);
-
-    await new Promise((resolve) => setTimeout(resolve, 2500));
-    clearInterval(interval);
-    setProcessProgress(100);
-
-    await updateAIState((prev) => ({
-      ...prev,
-      totalProcessed: prev.totalProcessed + 1,
-    }));
-
-    setTimeout(() => {
-      setIsProcessing(false);
-      setProcessProgress(0);
-    }, 500);
-  }, [updateAIState]);
+    try {
+      const res = await enhanceWavUri(uri, aiState?.preferredStrength ?? 0.5, (p01) => setProcessProgress(p01 * 100));
+      await updateAIState((prev) => ({
+        ...prev,
+        totalProcessed: prev.totalProcessed + 1,
+      }));
+      setProcessProgress(100);
+      return res;
+    } catch (e) {
+      diagLog('enh', `failed:${e instanceof Error ? e.message.slice(0, 80) : 'unknown'}`, 'error');
+      return null;
+    } finally {
+      setTimeout(() => {
+        setIsProcessing(false);
+        setProcessProgress(0);
+      }, 300);
+    }
+  }, [aiState?.preferredStrength, updateAIState]);
 
   const rateSatisfaction = useCallback(async (profileId: string, rating: number) => {
     await updateAIState((prev) => ({
@@ -95,7 +91,7 @@ export function useAudioEditor() {
     aiState,
     isProcessing,
     processProgress,
-    processAudio,
+    processWav,
     rateSatisfaction,
     updatePreference,
     toggleAutoMode,

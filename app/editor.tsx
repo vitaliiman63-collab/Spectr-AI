@@ -8,7 +8,9 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useServerOptional } from '@/contexts/ServerContext';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { WaveformTimeline } from '@/components/editor/WaveformTimeline';
-import { getWaveLevels } from '@/hooks/useAudioRecorder';
+import { getWaveLevels, saveWaveLevels } from '@/hooks/useAudioRecorder';
+import { enhanceWavUri } from '@/services/audio-enhance';
+import { diagLog } from '@/services/diagnostics';
 import { AICleanPanel } from '@/components/editor/AICleanPanel';
 import { EffectsRack } from '@/components/editor/EffectsRack';
 import { RegionEffectsPanel, REGION_EFFECTS_LIST } from '@/components/editor/RegionEffectsPanel';
@@ -83,7 +85,7 @@ export default function EditorScreen() {
     aiState,
     isProcessing,
     processProgress,
-    processAudio,
+    processWav,
     rateSatisfaction,
     updatePreference,
     toggleAutoMode,
@@ -99,16 +101,19 @@ export default function EditorScreen() {
 
   // Real audio player via expo-av (falls back gracefully if no URI)
   const audioSourceUri = (params as any).audioUri as string | undefined;
+  // WAV после «Очистить звук»: новый uri + пересчитанная волна подхватываются сразу.
+  const [enhancedUri, setEnhancedUri] = useState<string | null>(null);
+  const activeAudioUri = enhancedUri ?? audioSourceUri;
 
   // Реальные уровни записи (из движка) для волны таймлайна вместо демо-данных.
   const [realWaveData, setRealWaveData] = useState<number[] | null>(null);
   useEffect(() => {
     let cancelled = false;
-    if (!audioSourceUri) {
+    if (!activeAudioUri) {
       setRealWaveData(null);
       return;
     }
-    getWaveLevels(audioSourceUri).then((levels) => {
+    getWaveLevels(activeAudioUri).then((levels) => {
       if (!cancelled && levels && levels.length >= 10) {
         setRealWaveData(levels);
       }
@@ -116,8 +121,8 @@ export default function EditorScreen() {
     return () => {
       cancelled = true;
     };
-  }, [audioSourceUri]);
-  const audioPlayer = useAudioPlayer(audioSourceUri || null);
+  }, [activeAudioUri]);
+  const audioPlayer = useAudioPlayer(activeAudioUri || null);
 
   // Волна с уже вырезанными фрагментами: строится из уровней записи.
   const virtualWaveData = useMemo(() => {
@@ -825,10 +830,24 @@ export default function EditorScreen() {
     });
   };
 
-  const handleAIProcess = (profileId?: string) => {
-    processAudio(profileId);
+  const handleAIProcess = async (profileId?: string) => {
+    const src = enhancedUri ?? audioSourceUri;
+    if (isProcessing) return;
+    if (!src || !src.toLowerCase().includes('.wav')) {
+      diagLog('enh', 'skip:not-wav');
+      showAlert(t('ai.wavOnlyTitle'), t('ai.wavOnlyMsg'));
+      return;
+    }
     setUndoStack((prev) => [...prev, 'ai_clean']);
     setRedoStack([]);
+    const res = await processWav(src);
+    if (res) {
+      setEnhancedUri(res.uri);
+      await saveWaveLevels(res.uri, res.levels);
+      showAlert(t('ai.doneTitle'), t('ai.doneMsg', { db: res.removedDb.toFixed(1) }));
+    } else {
+      showAlert(t('ai.wavOnlyTitle'), t('ai.failedMsg'));
+    }
   };
 
   const handleSelectAllDetections = () => {

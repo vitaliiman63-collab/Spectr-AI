@@ -92,6 +92,16 @@ export async function getWaveLevels(uri: string): Promise<number[] | null> {
     return null;
   }
 }
+
+// Сохранить уровни (0..1) для произвольного uri: используется после очистки звука,
+// чтобы волна таймлайна показала обработанную запись без повторного чтения файла.
+export async function saveWaveLevels(uri: string, levels: number[]): Promise<void> {
+  if (!uri || !Array.isArray(levels) || levels.length < 2) return;
+  waveLevelsByUri.set(uri, levels);
+  try {
+    await AsyncStorage.setItem(uriKey(uri), JSON.stringify(levels));
+  } catch {}
+}
 // dBFS → 0..1: тишина около -55 дБ, громкий голос около 0 дБ.
 const METERING_FLOOR_DB = -55;
 
@@ -331,7 +341,7 @@ export function useAudioRecorder() {
       ? Date.now() - engineState.startedAt
       : 0;
 
-  const start = useCallback((format: RecordFormat = 'm4a') => startCore(format), []);
+  const start = useCallback((format: RecordFormat = 'm4a', maxDurationSec?: number) => startCore(format, maxDurationSec), []);
   const stop = useCallback(() => stopCore(), []);
   const requestPermission = useCallback(() => requestPermissionCore(), []);
 
