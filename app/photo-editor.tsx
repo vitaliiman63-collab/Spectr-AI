@@ -698,7 +698,7 @@ export default function PhotoEditorScreen() {
           const a = touches[0];
           const b = touches[1];
           const dist = Math.hypot(b.pageX - a.pageX, b.pageY - a.pageY);
-          const scale = Math.max(1, Math.min(10, p.scale * (dist / Math.max(20, p.dist))));
+          const scale = Math.max(1, Math.min(16, p.scale * (dist / Math.max(20, p.dist))));
           const cx = (a.pageX + b.pageX) / 2 - offsetRef.current.x;
           const cy = (a.pageY + b.pageY) / 2 - offsetRef.current.y;
           const k = scale / p.scale;
@@ -767,8 +767,8 @@ useEffect(() => {
             RNImage.getSize(currentUri, (w, h) => resolve({ w, h }), reject);
           });
           const maxSide = Math.max(size.w, size.h);
-          if (Number.isFinite(maxSide) && maxSide > 1600) {
-            const k = 1600 / maxSide;
+          if (Number.isFinite(maxSide) && maxSide > 2400) {
+            const k = 2400 / maxSide;
             const rendered = await ImageManipulator.manipulate(currentUri)
               .resize({ width: Math.max(1, Math.round(size.w * k)), height: Math.max(1, Math.round(size.h * k)) })
               .renderAsync();
@@ -792,7 +792,7 @@ useEffect(() => {
         if (!decoded || !decoded.data || decoded.data.length === 0) throw new Error('decode');
         let big: Bitmap = decoded;
         const avgRaw = bitmapAvg(big);
-        if (Math.max(big.width, big.height) > 1600) big = resizeBitmap(big, 1600);
+        if (Math.max(big.width, big.height) > 2400) big = resizeBitmap(big, 2400);
         const tResize = Date.now();
         diagLog('photo', `dec:${tDecode - tLoad}ms rsz:${tResize - tDecode}ms ${big.width}x${big.height} raw:${avgRaw}`);
         if (cancelled) return;

@@ -12,6 +12,7 @@ import type { RecordingOptions } from 'expo-audio';
 // Приложению нужен ровно один рекордер (микрофон один), поэтому создаём его здесь.
 import AudioModule from 'expo-audio/build/AudioModule';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { diagLog } from '@/services/diagnostics';
 
 export type RecordFormat = 'wav' | 'mp3' | 'm4a';
 
@@ -133,6 +134,7 @@ async function startCore(format: RecordFormat = 'm4a'): Promise<boolean> {
   if (engineState.permission !== 'granted') {
     const granted = await requestPermissionCore();
     if (!granted) {
+      diagLog('rec', 'start:permission-denied', 'error');
       patchEngine({ error: 'permission' });
       return false;
     }
@@ -179,7 +181,10 @@ async function startCore(format: RecordFormat = 'm4a'): Promise<boolean> {
         // Метринг недоступен (например, превью в браузере без доступа к микрофону):
         // мягкая оживлённая имитация, чтобы индикатор не «замирал». На реальном
         // устройстве отображаются только фактические данные микрофона.
-        if (meteringMissingSince === null) meteringMissingSince = Date.now();
+        if (meteringMissingSince === null) {
+          meteringMissingSince = Date.now();
+          diagLog('rec', 'metering-missing:simulated-level');
+        }
         const t = (Date.now() - meteringMissingSince) / 1000;
         nextLevel = 0.34 + 0.24 * Math.sin(t * 2.1) + Math.random() * 0.08;
         nextLevel = Math.max(0.05, Math.min(0.9, nextLevel));
@@ -189,7 +194,9 @@ async function startCore(format: RecordFormat = 'm4a'): Promise<boolean> {
       patchEngine({ level: nextLevel });
     }, POLL_INTERVAL_MS);
     return true;
-  } catch {
+  } catch (e) {
+    const reason = e instanceof Error ? e.message.slice(0, 100) : 'unknown';
+    diagLog('rec', `start-failed:${reason}`, 'error');
     patchEngine({ error: 'start-failed', isRecording: false, startedAt: null, level: 0 });
     return false;
   }
@@ -228,6 +235,7 @@ async function stopCore(): Promise<RecordingResult | null> {
     }
   }
   currentLevels = [];
+  diagLog('rec', `stop:${durationSec.toFixed(1)}s file:${uri ? 'ok' : 'null'}${uri ? ' ' + uri.slice(-40) : ''}`, uri ? 'info' : 'error');
   if (!uri) return null;
   return {
     uri,
