@@ -1601,7 +1601,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   headerInfo: { flex: 1, marginRight: spacing.xs },
-  headerTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+  headerTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
   headerSub: { fontSize: 11, color: colors.textMuted },
   iconBtn: {
     width: 36,
@@ -1702,7 +1702,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: spacing.xs,
   },
-  sliderLabel: { fontSize: 12, fontWeight: '700', color: colors.text },
+  sliderLabel: { fontSize: 12, fontWeight: '700', color: colors.textPrimary },
   sliderValue: { fontSize: 12, fontWeight: '700', color: colors.accentPrimary },
   savePresetBtn: {
     flexDirection: 'row',
@@ -1764,7 +1764,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   faceMeta: { flex: 1 },
-  faceName: { fontSize: 12, fontWeight: '700', color: colors.text },
+  faceName: { fontSize: 12, fontWeight: '700', color: colors.textPrimary },
   faceSource: { fontSize: 10, color: colors.textMuted },
   faceActionBtn: {
     width: 30,
@@ -1789,7 +1789,7 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.sm,
     backgroundColor: colors.surfaceElevated,
   },
-  footerBtnText: { fontSize: 12, color: colors.text },
+  footerBtnText: { fontSize: 12, color: colors.textPrimary },
   footerSaveBtn: {
     flex: 1,
     flexDirection: 'row',
