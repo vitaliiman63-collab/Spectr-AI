@@ -3,7 +3,6 @@ package expo.modules.spectraipcm
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
-import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
@@ -131,8 +130,7 @@ class SpectraiPcmModule : Module() {
           if (blockCount >= rate / 10) {
             val rms = kotlin.math.sqrt(blockAcc / blockCount)
             val db = if (rms > 0.0) 20.0 * kotlin.math.log10(rms) else -60.0
-            levelBlocks.add((db + 55.0) / 55.0).let { }
-            levelBlocks[levelBlocks.size - 1] = Math.max(0.0, Math.min(1.0, (db + 55.0) / 55.0)).toFloat()
+            levelBlocks.add(Math.max(0.0, Math.min(1.0, (db + 55.0) / 55.0)).toFloat())
             blockAcc = 0.0
             blockCount = 0
           }
