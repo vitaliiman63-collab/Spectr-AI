@@ -12,6 +12,7 @@ import { getDiagLines, clearDiagLog } from '@/services/diagnostics';
 import * as Clipboard from 'expo-clipboard';
 import { usePhotoAI } from '@/hooks/usePhotoAI';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
 import { useEffect as useEffectRN, useState as useStateRN } from 'react';
 import {
   getInstalledBuild,
@@ -23,6 +24,9 @@ import {
 } from '@/services/updater';
 
 const PHOTO_SENSITIVITY_KEY = '@spectrai_photo_sensitivity';
+
+// Номер версии из app config (package.json -> expo.version)
+const APP_VERSION = (Constants.expoConfig && Constants.expoConfig.version) || '—';
 
 const SAMPLE_RATES = [22050, 44100, 48000] as const;
 const EXPORT_FORMATS = ['mp3', 'wav'] as const;
@@ -678,7 +682,9 @@ export default function SettingsScreen() {
             <View style={styles.settingBlock}>
               <View style={styles.settingHeader}>
                 <MaterialIcons name="system-update" size={18} color={colors.accentPrimary} />
-                <Text style={styles.settingLabel}>{t('update.installedLabel')}</Text>
+                <Text style={styles.settingLabel}>
+            {t('update.installedLabel')} · {APP_VERSION}
+          </Text>
               </View>
               <Text style={styles.hintText}>{updateBuildLabel()}</Text>
               {updateState?.status === 'available' && updateState.apkUrl && Platform.OS !== 'web' ? (
