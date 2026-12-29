@@ -345,6 +345,22 @@ function cropBitmap(src: Bitmap, cx: number, cy: number, cw: number, ch: number)
   return { data: out, width: w, height: h };
 }
 
+// Временная диагностика (убрать после устранения пустого превью):
+// показывает сигнатуру JPEG, среднюю яркость пикселей и тайминги стадий.
+function bytesToHexPrefix(bytes: Uint8Array, n: number): string {
+  let s = '';
+  const m = Math.min(n, bytes.length);
+  for (let i = 0; i < m; i++) s += (bytes[i] & 0xff).toString(16).padStart(2, '0');
+  return s;
+}
+function bitmapAvg(bmp: Bitmap): string {
+  const data = bmp.data;
+  let r = 0, g = 0, b = 0, n = 0;
+  const step = Math.max(4, Math.floor((data.length / 4) / 2000)) * 4;
+  for (let i = 0; i + 2 < data.length; i += step) { r += data[i]; g += data[i + 1]; b += data[i + 2]; n++; }
+  return n ? `${Math.round(r / n)},${Math.round(g / n)},${Math.round(b / n)}` : 'empty';
+}
+
 function encodeBitmapJpeg(bmp: Bitmap, quality: number): Uint8Array {
   const raw = jpegLib.encode({ data: bmp.data, width: bmp.width, height: bmp.height }, { quality });
   return raw.data;
@@ -488,6 +504,7 @@ export default function PhotoEditorScreen() {
   const [activeFaceId, setActiveFaceId] = useState<string | null>(null);
   const [previewUri, setPreviewUri] = useState<string>('');
   const [renderError, setRenderError] = useState<string | null>(null);
+  const [diagText, setDiagText] = useState<string>('');
   const [imgAspect, setImgAspect] = useState(0.75);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [histTick, setHistTick] = useState(0);
@@ -638,13 +655,18 @@ useEffect(() => {
         } catch (sizeErr) {
           // не удалось узнать размеры или выполнить ресайз — читаем оригинал как есть
         }
+        const tLoad = Date.now();
         const b64 = await FileSystem.readAsStringAsync(workUri, {
           encoding: FileSystem.EncodingType.Base64,
         });
         const decoded = jpegLib.decode(base64ToBytes(b64), { useTArray: true, maxMemoryUsageInMB: 320 });
+        const tDecode = Date.now();
         if (!decoded || !decoded.data || decoded.data.length === 0) throw new Error('decode');
         let big: Bitmap = { data: new Uint8Array(decoded.data), width: decoded.width, height: decoded.height };
+        const avgRaw = bitmapAvg(big);
         if (Math.max(big.width, big.height) > 1600) big = resizeBitmap(big, 1600);
+        const tResize = Date.now();
+        setDiagText(`dec:${tDecode - tLoad}ms rsz:${tResize - tDecode}ms ${big.width}x${big.height} avgRaw:${avgRaw}`);
         if (cancelled) return;
         baseRef.current = big;
         previewBaseRef.current = resizeBitmap(big, 420);
@@ -683,13 +705,24 @@ useEffect(() => {
       processedRef.current = bmp;
       if (rotRef.current) bmp = rotateBitmap(bmp, rotRef.current);
       if (flipRef.current) bmp = flipBitmap(bmp);
+      const tEnc = Date.now();
       const raw = jpegLib.encode({ data: bmp.data, width: bmp.width, height: bmp.height }, { quality: 82 });
+      const tEncEnd = Date.now();
+      const okSig = raw.data.length >= 3 && raw.data[0] === 0xff && raw.data[1] === 0xd8 && raw.data[2] === 0xff;
+      const avg = bitmapAvg(bmp);
       const flip = previewFlipRef.current;
       previewFlipRef.current = 1 - flip;
       const fileUri = `${FileSystem.cacheDirectory}spectrai_preview_${flip === 0 ? 'a' : 'b'}.jpg`;
       FileSystem.writeAsStringAsync(fileUri, bytesToBase64(raw.data), { encoding: FileSystem.EncodingType.Base64 })
-        .then(() => {
-          if (aliveRef.current) setPreviewUri(fileUri);
+        .then(async () => {
+          if (!aliveRef.current) return;
+          let sizeTxt = '?';
+          try {
+            const info = await FileSystem.getInfoAsync(fileUri);
+            sizeTxt = info.exists ? `${Math.round((info.size || 0) / 1024)}KB` : 'missing';
+          } catch { sizeTxt = 'err'; }
+          setDiagText(`enc:${tEncEnd - tEnc}ms jpg:${okSig ? 'ok' : 'BAD'} sig:${bytesToHexPrefix(raw.data, 6)} size:${sizeTxt} avg:${avg}`);
+          setPreviewUri(fileUri);
         })
         .catch((e: unknown) => {
           if (!aliveRef.current || renderErrShownRef.current) return;
@@ -1204,7 +1237,16 @@ useEffect(() => {
           {...zoomResponder.panHandlers}
         >
         {pixelOk && previewUri ? (
-          <Image source={{ uri: previewUri }} style={styles.image} contentFit="contain" transition={80} />
+          <Image
+            source={{ uri: previewUri }}
+            style={styles.image}
+            contentFit="contain"
+            transition={80}
+            onError={(e) => {
+              const msg = ((e && (e as { nativeEvent?: { error?: string } }).nativeEvent?.error) || 'load').slice(0, 60);
+              setDiagText((d) => `${d} | imgERR:${msg}`);
+            }}
+          />
         ) : (
           <Image
             source={{ uri: currentUri || FALLBACK_URI }}
@@ -1260,6 +1302,14 @@ useEffect(() => {
               <MaterialIcons name="edit" size={10} color={colors.accentPrimary} />
               <Text style={styles.previewBadgeText}>{selectedFilter.toUpperCase()}</Text>
             </View>
+          </View>
+        ) : null}
+
+        {diagText ? (
+          <View style={styles.diagWrap} pointerEvents="none">
+            <Text style={styles.diagText} numberOfLines={2}>
+              {diagText}
+            </Text>
           </View>
         ) : null}
 
@@ -1521,6 +1571,17 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.55)',
   },
   busyText: { marginTop: spacing.xs, color: '#C9D1D9', fontSize: 12 },
+  diagWrap: {
+    position: 'absolute',
+    left: spacing.xs,
+    right: spacing.xs,
+    bottom: spacing.xs,
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    borderRadius: borderRadius.sm,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: 2,
+  },
+  diagText: { color: '#8B949E', fontSize: 9, lineHeight: 12 },
   previewOverlay: {
     ...StyleSheet.absoluteFillObject,
     justifyContent: 'flex-start',
