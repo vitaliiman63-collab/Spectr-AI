@@ -576,6 +576,23 @@ export default function PhotoEditorScreen() {
     panLastRef.current = null;
   }, []);
 
+  // Клампинг: при увеличении картинка не выезжает за рамки области превью
+  const clampZoom = useCallback((z: { scale: number; x: number; y: number }) => {
+    if (!box.w || !box.h || !imgAspect) return z;
+    const rot = ((rotRef.current % 360) + 360) % 360;
+    const aspect = rot === 90 || rot === 270 ? 1 / imgAspect : imgAspect;
+    const s = z.scale;
+    const fitW = aspect >= box.w / box.h ? box.w : box.h * aspect;
+    const fitH = aspect >= box.w / box.h ? box.w / aspect : box.h;
+    const maxX = s * fitW >= box.w ? (s * fitW - box.w) / 2 : 0;
+    const maxY = s * fitH >= box.h ? (s * fitH - box.h) / 2 : 0;
+    return {
+      scale: z.scale,
+      x: Math.max(-maxX, Math.min(maxX, z.x)),
+      y: Math.max(-maxY, Math.min(maxY, z.y)),
+    };
+  }, [box.w, box.h, imgAspect]);
+
   const zoomResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => panelRef.current === 'sliders',
@@ -614,12 +631,12 @@ export default function PhotoEditorScreen() {
           const cx = (a.pageX + b.pageX) / 2 - offsetRef.current.x;
           const cy = (a.pageY + b.pageY) / 2 - offsetRef.current.y;
           const k = scale / p.scale;
-          setZoom({ scale, x: cx - (p.cx - p.ox) * k, y: cy - (p.cy - p.oy) * k });
+          setZoom(clampZoom({ scale, x: cx - (p.cx - p.ox) * k, y: cy - (p.cy - p.oy) * k }));
         } else if (zoomRef.current.scale > 1) {
           const last = panLastRef.current;
           if (last) {
             const z = zoomRef.current;
-            setZoom({ ...z, x: z.x + (e.nativeEvent.pageX - last.x), y: z.y + (e.nativeEvent.pageY - last.y) });
+            setZoom(clampZoom({ ...z, x: z.x + (e.nativeEvent.pageX - last.x), y: z.y + (e.nativeEvent.pageY - last.y) }));
           }
           panLastRef.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
         }
@@ -632,7 +649,7 @@ export default function PhotoEditorScreen() {
           const now = Date.now();
           const lt = tapRef.current;
           if (now - lt.time < 320 && Math.hypot(e.nativeEvent.pageX - lt.x, e.nativeEvent.pageY - lt.y) < 28) {
-            setZoom({ scale: 2.5, x: 0, y: 0 });
+            setZoom(clampZoom({ scale: 2.5, x: 0, y: 0 }));
             tapRef.current = { time: 0, x: 0, y: 0 };
           } else {
             tapRef.current = { time: now, x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
