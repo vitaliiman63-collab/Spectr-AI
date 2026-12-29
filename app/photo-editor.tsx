@@ -554,7 +554,7 @@ export default function PhotoEditorScreen() {
   const drawRectRef = useRef(drawRect);
   drawRectRef.current = drawRect;
   const faceIdRef = useRef(1);
-  const previewFlipRef = useRef(0);
+  const prevPreviewUriRef = useRef<string>('');
   const renderErrShownRef = useRef(false);
   const renderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [zoom, setZoom] = useState({ scale: 1, x: 0, y: 0 });
@@ -653,6 +653,7 @@ useEffect(() => {
     setRenderError(null);
     (async () => {
       try {
+        diagLog('photo', `open:${currentUri.slice(-48)}`);
         if (Platform.OS === 'web' || !currentUri || !/^file:/.test(currentUri)) {
           setPixelOk(false);
           setBusy(false);
@@ -740,9 +741,11 @@ useEffect(() => {
       const okSig = raw.length >= 3 && raw[0] === 0xff && raw[1] === 0xd8 && raw[2] === 0xff;
       const avg = bitmapAvg(bmp);
       const a = adjRef.current;
-      const flip = previewFlipRef.current;
-      previewFlipRef.current = 1 - flip;
-      const fileUri = `${FileSystem.cacheDirectory}spectrai_preview_${flip === 0 ? 'a' : 'b'}.jpg`;
+      // Уникальное имя на каждый рендер: expo-image кэширует по uri, и файл
+      // с постоянным именем показывает СТАРЫЙ кадр при новом открытии редактора
+      // (баг "сначала кофе, потом 22:30:51").
+      const stamp = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      const fileUri = `${FileSystem.cacheDirectory}spectrai_preview_${stamp}.jpg`;
       FileSystem.writeAsStringAsync(fileUri, bytesToBase64(raw), { encoding: FileSystem.EncodingType.Base64 })
         .then(async () => {
           if (!aliveRef.current) return;
@@ -752,7 +755,12 @@ useEffect(() => {
             sizeTxt = info.exists ? `${Math.round((info.size || 0) / 1024)}KB` : 'missing';
           } catch { sizeTxt = 'err'; }
           diagLog('photo', `#${++encSeqRef.current} br:${a.brightness ?? 0} ct:${a.contrast ?? 0} sat:${a.saturation ?? 0} enc:${tEncEnd - tEnc}ms jpg:${okSig ? 'ok' : 'BAD'} sig:${bytesToHexPrefix(raw, 6)} size:${sizeTxt} ${avg}`);
+          const prevUri = prevPreviewUriRef.current;
+          prevPreviewUriRef.current = fileUri;
           setPreviewUri(fileUri);
+          if (prevUri) {
+            void FileSystem.deleteAsync(prevUri, { idempotent: true }).catch(() => {});
+          }
         })
         .catch((e: unknown) => {
           if (!aliveRef.current || renderErrShownRef.current) return;
