@@ -53,8 +53,8 @@ const PRESET_DATA: PresetData[] = [
     color: '#D29922',
     generator: 'Off (Microphone input only)',
     amplitude: 'Auto-gain',
-    filters: 'AI Denoise + Speech Enhance',
-    aiSensitivity: 'Voice-focused (threshold 0.60)',
+    filters: 'Mic only — cleanup in editor',
+    aiSensitivity: '—',
   },
 ];
 
