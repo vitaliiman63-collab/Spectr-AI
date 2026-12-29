@@ -1357,7 +1357,7 @@ useEffect(() => {
       </View>
 
       {renderError ? (
-        <Text style={styles.renderError} numberOfLines={3}>
+        <Text style={styles.renderError}>
           {renderError}
         </Text>
       ) : null}
