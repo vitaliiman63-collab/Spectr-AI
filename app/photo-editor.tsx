@@ -1,10 +1,4 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-// Полифилл Buffer: jpeg-js на этапе encode обращается к глобальному Buffer,
-// которого нет в Hermes — без полифилла превью не обновляется.
-import { Buffer as BufferPonyfill } from 'buffer';
-if (typeof (globalThis as { Buffer?: unknown }).Buffer === 'undefined') {
-  (globalThis as { Buffer?: unknown }).Buffer = BufferPonyfill;
-}
 import { View, Text, Pressable, StyleSheet, ScrollView, Platform, PanResponder, Image as RNImage } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -13,8 +7,7 @@ import { Image } from 'expo-image';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-// @ts-ignore — jpeg-js не поставляет типов, есть локальная декларация
-import jpegLib from 'jpeg-js';
+import { Skia, ImageFormat, AlphaType, ColorType } from '@shopify/react-native-skia';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useAlert } from '@/template';
@@ -366,13 +359,37 @@ function bitmapAvg(bmp: Bitmap): string {
   return n ? `avg:${Math.round(r / n)},${Math.round(g / n)},${Math.round(b / n)}/spr:${mx - mn}` : 'empty';
 }
 
-function encodeBitmapJpeg(bmp: Bitmap, quality: number): Uint8Array {
-  const raw = jpegLib.encode({ data: bmp.data, width: bmp.width, height: bmp.height }, { quality });
-  return raw.data;
+async function encodeBitmapJpeg(bmp: Bitmap, quality: number): Promise<Uint8Array> {
+  const skData = Skia.Data.fromBytes(bmp.data);
+  const image = Skia.Image.MakeImage(
+    { width: bmp.width, height: bmp.height, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul },
+    skData,
+    bmp.width * 4
+  );
+  if (!image) throw new Error('skia-makeimage');
+  const bytes = image.encodeToBytes(ImageFormat.JPEG, quality);
+  if (!bytes || bytes.length === 0) throw new Error('skia-encode');
+  return bytes;
+}
+
+// Нативное декодирование файла в пиксели RGBA — быстро и без капризов Hermes.
+async function decodeImageToBitmap(uri: string): Promise<Bitmap> {
+  const data = await Skia.Data.fromURI(uri);
+  const image = Skia.Image.MakeImageFromEncoded(data);
+  if (!image) throw new Error('skia-decode');
+  const info = image.getImageInfo();
+  const w = info.width, h = info.height;
+  if (!w || !h) throw new Error('skia-dims');
+  const pixels = image.readPixels(0, 0, { width: w, height: h, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul });
+  if (!pixels) throw new Error('skia-pixels');
+  const arr = pixels instanceof Uint8Array ? pixels : new Uint8Array(pixels);
+  if (arr.length < w * h * 4) throw new Error('skia-short');
+  return { data: arr, width: w, height: h };
 }
 
 async function writeJpegFile(fileUri: string, bmp: Bitmap, quality: number) {
-  await FileSystem.writeAsStringAsync(fileUri, bytesToBase64(encodeBitmapJpeg(bmp, quality)), {
+  const raw = await encodeBitmapJpeg(bmp, quality);
+  await FileSystem.writeAsStringAsync(fileUri, bytesToBase64(raw), {
     encoding: FileSystem.EncodingType.Base64,
   });
 }
@@ -669,13 +686,10 @@ useEffect(() => {
           setBusy(false);
           setPreviewUri(workUri);
         }
-        const b64 = await FileSystem.readAsStringAsync(workUri, {
-          encoding: FileSystem.EncodingType.Base64,
-        });
-        const decoded = jpegLib.decode(base64ToBytes(b64), { useTArray: true, maxMemoryUsageInMB: 320 });
+        const decoded = await decodeImageToBitmap(workUri);
         const tDecode = Date.now();
         if (!decoded || !decoded.data || decoded.data.length === 0) throw new Error('decode');
-        let big: Bitmap = { data: new Uint8Array(decoded.data), width: decoded.width, height: decoded.height };
+        let big: Bitmap = decoded;
         const avgRaw = bitmapAvg(big);
         if (Math.max(big.width, big.height) > 1600) big = resizeBitmap(big, 1600);
         const tResize = Date.now();
@@ -708,7 +722,7 @@ useEffect(() => {
   }, [currentUri]);
 
   // ---- рендер превью (живой отклик, ~420px) ----
-  const renderPreviewNow = useCallback(() => {
+  const renderPreviewNow = useCallback(async () => {
     const base = previewBaseRef.current;
     if (!base) return;
     try {
@@ -719,14 +733,14 @@ useEffect(() => {
       if (rotRef.current) bmp = rotateBitmap(bmp, rotRef.current);
       if (flipRef.current) bmp = flipBitmap(bmp);
       const tEnc = Date.now();
-      const raw = jpegLib.encode({ data: bmp.data, width: bmp.width, height: bmp.height }, { quality: 82 });
+      const raw = await encodeBitmapJpeg(bmp, 82);
       const tEncEnd = Date.now();
-      const okSig = raw.data.length >= 3 && raw.data[0] === 0xff && raw.data[1] === 0xd8 && raw.data[2] === 0xff;
+      const okSig = raw.length >= 3 && raw[0] === 0xff && raw[1] === 0xd8 && raw[2] === 0xff;
       const avg = bitmapAvg(bmp);
       const flip = previewFlipRef.current;
       previewFlipRef.current = 1 - flip;
       const fileUri = `${FileSystem.cacheDirectory}spectrai_preview_${flip === 0 ? 'a' : 'b'}.jpg`;
-      FileSystem.writeAsStringAsync(fileUri, bytesToBase64(raw.data), { encoding: FileSystem.EncodingType.Base64 })
+      FileSystem.writeAsStringAsync(fileUri, bytesToBase64(raw), { encoding: FileSystem.EncodingType.Base64 })
         .then(async () => {
           if (!aliveRef.current) return;
           let sizeTxt = '?';
@@ -734,7 +748,7 @@ useEffect(() => {
             const info = await FileSystem.getInfoAsync(fileUri);
             sizeTxt = info.exists ? `${Math.round((info.size || 0) / 1024)}KB` : 'missing';
           } catch { sizeTxt = 'err'; }
-          setDiagText((d) => (d ? `${d} | ` : '') + `enc:${tEncEnd - tEnc}ms jpg:${okSig ? 'ok' : 'BAD'} sig:${bytesToHexPrefix(raw.data, 6)} size:${sizeTxt} ${avg}`);
+          setDiagText((d) => (d ? `${d} | ` : '') + `enc:${tEncEnd - tEnc}ms jpg:${okSig ? 'ok' : 'BAD'} sig:${bytesToHexPrefix(raw, 6)} size:${sizeTxt} ${avg}`);
           setPreviewUri(fileUri);
         })
         .catch((e: unknown) => {
