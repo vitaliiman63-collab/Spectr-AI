@@ -360,6 +360,46 @@ function bitmapAvg(bmp: Bitmap): string {
   return n ? `avg:${Math.round(r / n)},${Math.round(g / n)},${Math.round(b / n)}/spr:${mx - mn}` : 'empty';
 }
 
+// Авто-коррекция по гистограмме люмы: подбирает яркость и контраст
+// по тем же формулам, по которым работает рендер (b*1.28, k=1+c/100).
+function autoToneValues(bmp: Bitmap): { brightness: number; contrast: number } | null {
+  const data = bmp.data;
+  const count_total = data.length / 4;
+  if (count_total < 16) return null;
+  const hist = new Uint32Array(256);
+  const step = Math.max(4, Math.floor(count_total / 20000)) * 4;
+  let counted = 0;
+  for (let i = 0; i + 2 < data.length; i += step) {
+    const l = (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) | 0;
+    hist[l]++;
+    counted++;
+  }
+  if (!counted) return null;
+  const pct = (p: number) => {
+    const target = Math.round(counted * p);
+    let acc = 0;
+    for (let v = 0; v < 256; v++) {
+      acc += hist[v];
+      if (acc >= target) return v;
+    }
+    return 255;
+  };
+  const lo = pct(0.02);
+  const hi = pct(0.98);
+  const mid = pct(0.5);
+  const shift = 128 - mid;
+  const brightness = Math.max(-100, Math.min(100, Math.round(shift / 1.28)));
+  const effShift = brightness * 1.28;
+  const span = hi - lo;
+  if (span < 8) return { brightness, contrast: 0 };
+  const kHi = hi + effShift > 128 ? 127 / (hi + effShift - 128) : 2;
+  const kLo = lo + effShift < 128 ? -120 / (lo + effShift - 128) : 2;
+  let k = Math.min(kHi, kLo);
+  k = Math.max(1, Math.min(2, k));
+  const contrast = Math.round((k - 1) * 100);
+  return { brightness, contrast };
+}
+
 async function encodeBitmapJpeg(bmp: Bitmap, quality: number): Promise<Uint8Array> {
   const skData = Skia.Data.fromBytes(bmp.data);
   const image = Skia.Image.MakeImage(
@@ -558,6 +598,10 @@ export default function PhotoEditorScreen() {
   const renderErrShownRef = useRef(false);
   const renderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [zoom, setZoom] = useState({ scale: 1, x: 0, y: 0 });
+  const [originalUri, setOriginalUri] = useState('');
+  const [originalHold, setOriginalHold] = useState(false);
+  const origHoldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevOriginalUriRef = useRef<string>('');
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
   const pinchRef = useRef<{ dist: number; scale: number; cx: number; cy: number; ox: number; oy: number } | null>(null);
@@ -609,6 +653,10 @@ export default function PhotoEditorScreen() {
         if (panelRef.current !== 'sliders') return;
         offsetRef.current = { x: e.nativeEvent.pageX - e.nativeEvent.locationX, y: e.nativeEvent.pageY - e.nativeEvent.locationY };
         const touches = e.nativeEvent.touches;
+        if (touches.length === 1 && zoomRef.current.scale <= 1.02) {
+          if (origHoldTimerRef.current) clearTimeout(origHoldTimerRef.current);
+          origHoldTimerRef.current = setTimeout(() => setOriginalHold(true), 180);
+        }
         if (touches.length > 1) {
           const a = touches[0];
           const b = touches[1];
@@ -650,6 +698,11 @@ export default function PhotoEditorScreen() {
       onPanResponderRelease: (e) => {
         pinchRef.current = null;
         panLastRef.current = null;
+        if (origHoldTimerRef.current) {
+          clearTimeout(origHoldTimerRef.current);
+          origHoldTimerRef.current = null;
+        }
+        setOriginalHold(false);
         diagLog('photo', `zoom s:${zoomRef.current.scale.toFixed(2)} x:${Math.round(zoomRef.current.x)} y:${Math.round(zoomRef.current.y)}`);
         if (zoomRef.current.scale <= 1.02) {
           setZoom({ scale: 1, x: 0, y: 0 });
@@ -724,6 +777,20 @@ useEffect(() => {
         baseRef.current = big;
         previewBaseRef.current = resizeBitmap(big, 420);
         setImgAspect(big.width / big.height);
+        // Файл-оригинал для режима «До/После» (удержание пальцем)
+        try {
+          const stamp = Date.now().toString(36);
+          const origUri = `${FileSystem.cacheDirectory}spectrai_orig_${stamp}.jpg`;
+          await writeJpegFile(origUri, big, 90);
+          const prevOrig = prevOriginalUriRef.current;
+          prevOriginalUriRef.current = origUri;
+          setOriginalUri(origUri);
+          if (prevOrig) {
+            void FileSystem.deleteAsync(prevOrig, { idempotent: true }).catch(() => {});
+          }
+        } catch {
+          // не удалось сохранить оригинал — режим «До/После» просто не включится
+        }
         setPixelOk(true);
         setRenderError(null);
         setBusy(false);
@@ -876,6 +943,19 @@ useEffect(() => {
       adjRef.current = next;
       return next;
     });
+  };
+
+  // Авто одним касанием: по гистограмме люмы подбираем яркость/контраст
+  const handleAuto = () => {
+    const bmp = previewBaseRef.current || baseRef.current;
+    if (!bmp) return;
+    const vals = autoToneValues(bmp);
+    if (!vals) return;
+    const next = { ...adjRef.current, brightness: vals.brightness, contrast: vals.contrast };
+    adjRef.current = next;
+    setAdjustments(next);
+    commitSnapshot();
+    diagLog('photo', `auto br:${vals.brightness} ct:${vals.contrast}`);
   };
 
   const applyPresetFilter = (filter: string) => {
@@ -1309,7 +1389,7 @@ useEffect(() => {
         >
         {pixelOk && previewUri ? (
           <Image
-            source={{ uri: previewUri }}
+            source={{ uri: originalHold && originalUri ? originalUri : previewUri }}
             style={styles.image}
             contentFit="contain"
             transition={80}
@@ -1326,6 +1406,11 @@ useEffect(() => {
             transition={150}
           />
         )}
+          {panel === 'sliders' && originalHold && originalUri ? (
+            <View style={styles.origBadge} pointerEvents="none">
+              <Text style={styles.origBadgeText}>{t('photo.showOriginal')}</Text>
+            </View>
+          ) : null}
         </View>
 
         {panel === 'faces' && pixelOk && disp ? (
@@ -1502,10 +1587,16 @@ useEffect(() => {
               onChange={(v) => setToolValue(currentTool.id, v)}
               onCommit={() => commitSnapshot()}
             />
-            <Pressable style={styles.savePresetBtn} onPress={handleSavePreset}>
-              <MaterialIcons name="bookmark-add" size={14} color="#A371F7" />
-              <Text style={styles.savePresetBtnText}>{t('photo.savePresetBtn')}</Text>
-            </Pressable>
+            <View style={styles.autoRow}>
+              <Pressable style={styles.autoBtn} onPress={handleAuto}>
+                <MaterialIcons name="auto-fix-high" size={14} color={colors.accentPrimary} />
+                <Text style={styles.autoBtnText}>{t('photo.autoBtn')}</Text>
+              </Pressable>
+              <Pressable style={styles.savePresetBtn} onPress={handleSavePreset}>
+                <MaterialIcons name="bookmark-add" size={14} color="#A371F7" />
+                <Text style={styles.savePresetBtnText}>{t('photo.savePresetBtn')}</Text>
+              </Pressable>
+            </View>
             <Text style={styles.panelHint}>{t('photo.zoomHint')}</Text>
           </View>
         ) : null}
@@ -1704,12 +1795,22 @@ const styles = StyleSheet.create({
   },
   sliderLabel: { fontSize: 12, fontWeight: '700', color: colors.textPrimary },
   sliderValue: { fontSize: 12, fontWeight: '700', color: colors.accentPrimary },
+  autoRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  autoBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.xs + 2,
+    paddingVertical: 4,
+    borderRadius: borderRadius.xs,
+    borderWidth: 1,
+    borderColor: colors.accentPrimary,
+  },
+  autoBtnText: { fontSize: 11, color: colors.accentPrimary, fontWeight: '600' },
   savePresetBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    alignSelf: 'flex-start',
-    marginTop: spacing.xs,
     paddingHorizontal: spacing.xs + 2,
     paddingVertical: 4,
     borderRadius: borderRadius.xs,
@@ -1718,6 +1819,16 @@ const styles = StyleSheet.create({
   },
   savePresetBtnText: { fontSize: 11, color: '#A371F7', fontWeight: '600' },
   panelHint: { fontSize: 11, color: colors.textMuted, marginTop: spacing.xs, lineHeight: 15 },
+  origBadge: {
+    position: 'absolute',
+    top: spacing.xs,
+    left: spacing.xs,
+    backgroundColor: 'rgba(13, 17, 23, 0.78)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: borderRadius.xs,
+  },
+  origBadgeText: { fontSize: 11, color: colors.textPrimary, fontWeight: '600' },
   facesActions: {
     flexDirection: 'row',
     gap: spacing.xs,
