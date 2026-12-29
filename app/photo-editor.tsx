@@ -14,6 +14,14 @@ import { useAlert } from '@/template';
 import { DragSlider } from '@/components/common/DragSlider';
 import { addPhotoToSet, savePhotoPreset, deletePhotoPreset, usePhotoStore } from '@/services/photoStore';
 
+// jpeg-js использует Node-объект Buffer, которого в React Native нет — подключаем полифилл
+// до первого вызова encode/decode, иначе превью и сохранение молча падают.
+// @ts-ignore — модуль buffer есть в зависимостях, типы подключаются опционально
+import { Buffer as NodeBuffer } from 'buffer';
+if (typeof (globalThis as any).Buffer === 'undefined') {
+  (globalThis as any).Buffer = NodeBuffer;
+}
+
 interface Tool {
   id: string;
   labelKey: string;
