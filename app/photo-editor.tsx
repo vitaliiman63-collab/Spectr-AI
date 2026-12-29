@@ -644,6 +644,7 @@ export default function PhotoEditorScreen() {
       onPanResponderRelease: (e) => {
         pinchRef.current = null;
         panLastRef.current = null;
+        diagLog('photo', `zoom s:${zoomRef.current.scale.toFixed(2)} x:${Math.round(zoomRef.current.x)} y:${Math.round(zoomRef.current.y)}`);
         if (zoomRef.current.scale <= 1.02) {
           setZoom({ scale: 1, x: 0, y: 0 });
           const now = Date.now();
@@ -1287,7 +1288,14 @@ useEffect(() => {
       {/* Превью */}
       <View
         style={styles.previewWrap}
-        onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+        onLayout={(e) => {
+          const w = e.nativeEvent.layout.width;
+          const h = e.nativeEvent.layout.height;
+          setBox({ w, h });
+          if (w && h && (zoomRef.current.x || zoomRef.current.y)) {
+            setZoom(clampZoom(zoomRef.current));
+          }
+        }}
       >
         <View
           style={[styles.zoomArea, { transform: [{ translateX: zoom.x }, { translateY: zoom.y }, { scale: zoom.scale }] }]}
