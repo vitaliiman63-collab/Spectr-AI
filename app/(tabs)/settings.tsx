@@ -8,6 +8,8 @@ import { useSettings } from '@/hooks/useSettings';
 import { useAlert } from '@/template';
 import { useLanguage } from '@/hooks/useLanguage';
 import { SUPPORTED_LANGUAGES, Language } from '@/services/i18n';
+import { getDiagLines, clearDiagLog } from '@/services/diagnostics';
+import * as Clipboard from 'expo-clipboard';
 import { usePhotoAI } from '@/hooks/usePhotoAI';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect as useEffectRN, useState as useStateRN } from 'react';
@@ -36,6 +38,9 @@ export default function SettingsScreen() {
   const [updateState, setUpdateState] = useStateRN<UpdateInfo | null>(null);
   const [updateChecking, setUpdateChecking] = useStateRN(false);
   const [updateCheckedAt, setUpdateCheckedAt] = useStateRN<number | null>(null);
+  const [diagOpen, setDiagOpen] = useStateRN(false);
+  const [diagLines, setDiagLines] = useStateRN<string[]>([]);
+  const [diagCopied, setDiagCopied] = useStateRN(false);
 
   useEffectRN(() => {
     AsyncStorage.getItem(PHOTO_SENSITIVITY_KEY).then((v) => {
@@ -49,6 +54,29 @@ export default function SettingsScreen() {
   const updatePhotoSensitivity = (v: number) => {
     setPhotoSensitivity(v);
     AsyncStorage.setItem(PHOTO_SENSITIVITY_KEY, String(v)).catch(() => {});
+  };
+  const refreshDiag = async () => {
+    const lines = await getDiagLines(40);
+    setDiagLines(lines);
+  };
+  const toggleDiag = () => {
+    const next = !diagOpen;
+    setDiagOpen(next);
+    if (next) void refreshDiag();
+  };
+  const copyDiag = async () => {
+    const all = await getDiagLines(200);
+    try {
+      await Clipboard.setStringAsync(all.join('\n'));
+      setDiagCopied(true);
+      setTimeout(() => setDiagCopied(false), 2000);
+    } catch {
+      // на некоторых устройствах буфер обмена может быть недоступен
+    }
+  };
+  const clearDiag = async () => {
+    await clearDiagLog();
+    setDiagLines([]);
   };
   const runUpdateCheck = async () => {
     setUpdateChecking(true);
@@ -706,6 +734,45 @@ export default function SettingsScreen() {
           </View>
         </View>
 
+        {/* Diagnostics */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('settings.diagTitle')}</Text>
+          <View style={styles.sectionCard}>
+            <View style={styles.settingBlock}>
+              <View style={styles.settingHeader}>
+                <MaterialIcons name="bug-report" size={18} color={colors.textSecondary} />
+                <Text style={styles.settingLabel}>{t('settings.diagHint')}</Text>
+              </View>
+              <View style={styles.updateActions}>
+                <Pressable style={[styles.updateBtn, styles.updateBtnPrimary]} onPress={toggleDiag}>
+                  <Text style={styles.updateBtnTextPrimary}>
+                    {diagOpen ? t('settings.diagHide') : t('settings.diagShow')}
+                  </Text>
+                </Pressable>
+                <Pressable style={[styles.updateBtn, styles.updateBtnSecondary]} onPress={() => { void copyDiag(); }}>
+                  <Text style={styles.updateBtnTextSecondary}>
+                    {diagCopied ? t('settings.diagCopied') : t('settings.diagCopy')}
+                  </Text>
+                </Pressable>
+                <Pressable style={[styles.updateBtn, styles.updateBtnSecondary]} onPress={() => { void clearDiag(); }}>
+                  <Text style={styles.updateBtnTextSecondary}>{t('settings.diagClear')}</Text>
+                </Pressable>
+              </View>
+              {diagOpen ? (
+                diagLines.length === 0 ? (
+                  <Text style={styles.hintText}>{t('settings.diagEmpty')}</Text>
+                ) : (
+                  <ScrollView style={styles.diagScroll} nestedScrollEnabled>
+                    <Text style={styles.diagMono} selectable>
+                      {diagLines.join('\n')}
+                    </Text>
+                  </ScrollView>
+                )
+              ) : null}
+            </View>
+          </View>
+        </View>
+
         {/* About */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>{t('settings.aboutTitle')}</Text>
@@ -1009,5 +1076,14 @@ const styles = StyleSheet.create({
   updateStatusFail: {
     color: colors.aiDetection,
     fontSize: 13,
+  },
+  diagScroll: {
+    maxHeight: 240,
+  },
+  diagMono: {
+    color: colors.textSecondary,
+    fontSize: 10,
+    fontFamily: 'monospace',
+    lineHeight: 14,
   },
 });

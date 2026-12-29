@@ -9,6 +9,7 @@ import * as FileSystem from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Skia, ImageFormat, AlphaType, ColorType } from '@shopify/react-native-skia';
 import { colors, spacing, borderRadius } from '@/constants/theme';
+import { diagLog } from '@/services/diagnostics';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useAlert } from '@/template';
 import { DragSlider } from '@/components/common/DragSlider';
@@ -526,8 +527,6 @@ export default function PhotoEditorScreen() {
   const [activeFaceId, setActiveFaceId] = useState<string | null>(null);
   const [previewUri, setPreviewUri] = useState<string>('');
   const [renderError, setRenderError] = useState<string | null>(null);
-  const [diagText, setDiagText] = useState<string>('');
-  const [diagEnc, setDiagEnc] = useState<string>('');
   const encSeqRef = useRef(0);
   const [imgAspect, setImgAspect] = useState(0.75);
   const [box, setBox] = useState({ w: 0, h: 0 });
@@ -695,7 +694,7 @@ useEffect(() => {
         const avgRaw = bitmapAvg(big);
         if (Math.max(big.width, big.height) > 1600) big = resizeBitmap(big, 1600);
         const tResize = Date.now();
-        setDiagText((d) => (d ? `${d} | ` : '') + `dec:${tDecode - tLoad}ms rsz:${tResize - tDecode}ms ${big.width}x${big.height} raw:${avgRaw}`);
+        diagLog('photo', `dec:${tDecode - tLoad}ms rsz:${tResize - tDecode}ms ${big.width}x${big.height} raw:${avgRaw}`);
         if (cancelled) return;
         baseRef.current = big;
         previewBaseRef.current = resizeBitmap(big, 420);
@@ -711,6 +710,7 @@ useEffect(() => {
           setBusy(false);
           if (Platform.OS !== 'web') {
             const reason = e instanceof Error ? e.message.slice(0, 120) : 'decode';
+            diagLog('photo', `loadFail:${reason}`, 'error');
             setRenderError(t('photo.loadFail', { reason }));
           }
         }
@@ -751,18 +751,20 @@ useEffect(() => {
             const info = await FileSystem.getInfoAsync(fileUri);
             sizeTxt = info.exists ? `${Math.round((info.size || 0) / 1024)}KB` : 'missing';
           } catch { sizeTxt = 'err'; }
-          setDiagEnc(`#${++encSeqRef.current} br:${a.brightness ?? 0} ct:${a.contrast ?? 0} sat:${a.saturation ?? 0} enc:${tEncEnd - tEnc}ms jpg:${okSig ? 'ok' : 'BAD'} sig:${bytesToHexPrefix(raw, 6)} size:${sizeTxt} ${avg}`);
+          diagLog('photo', `#${++encSeqRef.current} br:${a.brightness ?? 0} ct:${a.contrast ?? 0} sat:${a.saturation ?? 0} enc:${tEncEnd - tEnc}ms jpg:${okSig ? 'ok' : 'BAD'} sig:${bytesToHexPrefix(raw, 6)} size:${sizeTxt} ${avg}`);
           setPreviewUri(fileUri);
         })
         .catch((e: unknown) => {
           if (!aliveRef.current || renderErrShownRef.current) return;
           renderErrShownRef.current = true;
+          diagLog('photo', `previewFail:write`, 'error');
           setRenderError(t('photo.previewFail', { reason: (e && (e as Error).message) || 'write' }));
         });
     } catch (e) {
       if (!aliveRef.current || renderErrShownRef.current) return;
       renderErrShownRef.current = true;
       const reason = e instanceof Error ? e.message.slice(0, 120) : 'render';
+      diagLog('photo', `previewFail:${reason}`, 'error');
       setRenderError(t('photo.previewFail', { reason }));
     }
   }, []);
@@ -1274,7 +1276,7 @@ useEffect(() => {
             transition={80}
             onError={(e) => {
               const msg = ((e && (e as { nativeEvent?: { error?: string } }).nativeEvent?.error) || 'load').slice(0, 60);
-              setDiagText((d) => `${d} | imgERR:${msg}`);
+              diagLog('photo', `imgERR:${msg}`, 'error');
             }}
           />
         ) : (
@@ -1332,19 +1334,6 @@ useEffect(() => {
               <MaterialIcons name="edit" size={10} color={colors.accentPrimary} />
               <Text style={styles.previewBadgeText}>{selectedFilter.toUpperCase()}</Text>
             </View>
-          </View>
-        ) : null}
-
-        {diagText ? (
-          <View style={styles.diagWrap} pointerEvents="none">
-            <Text style={styles.diagText} numberOfLines={2}>
-              {diagText}
-            </Text>
-            {diagEnc ? (
-              <Text style={styles.diagText} numberOfLines={2}>
-                {diagEnc}
-              </Text>
-            ) : null}
           </View>
         ) : null}
 
@@ -1606,17 +1595,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.55)',
   },
   busyText: { marginTop: spacing.xs, color: '#C9D1D9', fontSize: 12 },
-  diagWrap: {
-    position: 'absolute',
-    left: spacing.xs,
-    right: spacing.xs,
-    bottom: spacing.xs,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    borderRadius: borderRadius.sm,
-    paddingHorizontal: spacing.xs,
-    paddingVertical: 2,
-  },
-  diagText: { color: '#8B949E', fontSize: 9, lineHeight: 12 },
   previewOverlay: {
     ...StyleSheet.absoluteFillObject,
     justifyContent: 'flex-start',
