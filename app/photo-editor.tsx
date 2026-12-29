@@ -1606,6 +1606,7 @@ const styles = StyleSheet.create({
   },
   headerSaveText: { color: colors.background, fontSize: 12, fontWeight: '700' },
   previewWrap: {
+    backgroundColor: '#0A0E13',
     flex: 1,
     margin: spacing.sm,
     borderRadius: borderRadius.sm,
@@ -1718,7 +1719,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accentPrimary,
   },
   detectBtnText: { fontSize: 11, fontWeight: '700', color: colors.background },
-  zoomArea: { flex: 1 },
+  zoomArea: {
+    backgroundColor: '#0A0E13', flex: 1 },
   panelScroll: { maxHeight: 230 },
   renderError: {
     color: '#F85149',
