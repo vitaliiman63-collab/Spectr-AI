@@ -1,4 +1,10 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+// Полифилл Buffer: jpeg-js на этапе encode обращается к глобальному Buffer,
+// которого нет в Hermes — без полифилла превью не обновляется.
+import { Buffer as BufferPonyfill } from 'buffer';
+if (typeof (globalThis as { Buffer?: unknown }).Buffer === 'undefined') {
+  (globalThis as { Buffer?: unknown }).Buffer = BufferPonyfill;
+}
 import { View, Text, Pressable, StyleSheet, ScrollView, Platform, PanResponder } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
