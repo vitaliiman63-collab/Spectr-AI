@@ -50,10 +50,10 @@ class SpectraiPcmModule : Module() {
         val totalBytes = totalSamples * 2
         FileOutputStream(file).use { fos ->
           val header = ByteArray(44)
-          header[0] = 'R'.code.toByte().code.toByte(); header[1] = 'I'.code.toByte().code.toByte(); header[2] = 'F'.code.toByte().code.toByte(); header[3] = 'F'.code.toByte().code.toByte()
+          header[0] = 0x52; header[1] = 0x49; header[2] = 0x46; header[3] = 0x46
           putIntLE(header, 4, 36 + totalBytes)
-          header[8] = 'W'.code.toByte().code.toByte(); header[9] = 'A'.code.toByte().code.toByte(); header[10] = 'V'.code.toByte().code.toByte(); header[11] = 'E'.code.toByte().code.toByte()
-          header[12] = 'f'.code.toByte().code.toByte(); header[13] = 'm'.code.toByte().code.toByte(); header[14] = 't'.code.toByte().code.toByte(); header[15] = ' '.code.toByte().code.toByte()
+          header[8] = 0x57; header[9] = 0x41; header[10] = 0x56; header[11] = 0x45
+          header[12] = 0x66; header[13] = 0x6D; header[14] = 0x74; header[15] = 0x20
           putIntLE(header, 16, 16)
           putShortLE(header, 20, 1) // PCM
           putShortLE(header, 22, 1) // mono
@@ -61,7 +61,7 @@ class SpectraiPcmModule : Module() {
           putIntLE(header, 28, sampleRate * 2)
           putShortLE(header, 32, 2) // block align
           putShortLE(header, 34, 16) // bits
-          header[36] = 'd'.code.toByte().code.toByte(); header[37] = 'a'.code.toByte().code.toByte(); header[38] = 't'.code.toByte().code.toByte(); header[39] = 'a'.code.toByte().code.toByte()
+          header[36] = 0x64; header[37] = 0x61; header[38] = 0x74; header[39] = 0x61
           putIntLE(header, 40, totalBytes)
           fos.write(header)
           fos.write(bb.array(), 0, totalBytes)
