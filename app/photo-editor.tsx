@@ -13,7 +13,7 @@ import { diagLog } from '@/services/diagnostics';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useAlert } from '@/template';
 import { DragSlider } from '@/components/common/DragSlider';
-import { addPhotoToSet, savePhotoPreset, deletePhotoPreset, usePhotoStore } from '@/services/photoStore';
+import { addPhotoToSet, addPhotoSet, savePhotoPreset, deletePhotoPreset, usePhotoStore } from '@/services/photoStore';
 
 interface Tool {
   id: string;
@@ -1329,7 +1329,10 @@ useEffect(() => {
       } catch {}
       const fileUri = `${dir}edited_${Date.now()}.jpg`;
       await writeJpegFile(fileUri, bmp, 88);
-      addPhotoToSet('set_edited', fileUri, t('photo.editedSetTitle'), 'edited');
+      // Каждое сохранение — отдельная карточка в библиотеке (как просил владелец)
+      const now = new Date();
+      const hhmm = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+      addPhotoSet({ title: `${t('photo.editedSetTitle')} · ${hhmm}`, uris: [fileUri], category: 'edited' });
       showAlert(t('photo.savedToLibTitle'), t('photo.savedToLibMsg'), [
         { text: t('common.ok'), onPress: () => router.back() },
       ]);
