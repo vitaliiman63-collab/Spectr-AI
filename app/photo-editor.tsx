@@ -356,9 +356,14 @@ function bytesToHexPrefix(bytes: Uint8Array, n: number): string {
 function bitmapAvg(bmp: Bitmap): string {
   const data = bmp.data;
   let r = 0, g = 0, b = 0, n = 0;
+  let mn = 255, mx = 0;
   const step = Math.max(4, Math.floor((data.length / 4) / 2000)) * 4;
-  for (let i = 0; i + 2 < data.length; i += step) { r += data[i]; g += data[i + 1]; b += data[i + 2]; n++; }
-  return n ? `${Math.round(r / n)},${Math.round(g / n)},${Math.round(b / n)}` : 'empty';
+  for (let i = 0; i + 2 < data.length; i += step) {
+    r += data[i]; g += data[i + 1]; b += data[i + 2]; n++;
+    if (data[i] < mn) mn = data[i];
+    if (data[i] > mx) mx = data[i];
+  }
+  return n ? `avg:${Math.round(r / n)},${Math.round(g / n)},${Math.round(b / n)}/spr:${mx - mn}` : 'empty';
 }
 
 function encodeBitmapJpeg(bmp: Bitmap, quality: number): Uint8Array {
@@ -656,6 +661,14 @@ useEffect(() => {
           // не удалось узнать размеры или выполнить ресайз — читаем оригинал как есть
         }
         const tLoad = Date.now();
+        if (!cancelled) {
+          // Нативный файл валиден: показываем его как превью сразу,
+          // а тяжёлое декодирование в JS продолжается фоном.
+          setPixelOk(true);
+          setRenderError(null);
+          setBusy(false);
+          setPreviewUri(workUri);
+        }
         const b64 = await FileSystem.readAsStringAsync(workUri, {
           encoding: FileSystem.EncodingType.Base64,
         });
@@ -666,7 +679,7 @@ useEffect(() => {
         const avgRaw = bitmapAvg(big);
         if (Math.max(big.width, big.height) > 1600) big = resizeBitmap(big, 1600);
         const tResize = Date.now();
-        setDiagText(`dec:${tDecode - tLoad}ms rsz:${tResize - tDecode}ms ${big.width}x${big.height} avgRaw:${avgRaw}`);
+        setDiagText((d) => (d ? `${d} | ` : '') + `dec:${tDecode - tLoad}ms rsz:${tResize - tDecode}ms ${big.width}x${big.height} raw:${avgRaw}`);
         if (cancelled) return;
         baseRef.current = big;
         previewBaseRef.current = resizeBitmap(big, 420);
@@ -721,7 +734,7 @@ useEffect(() => {
             const info = await FileSystem.getInfoAsync(fileUri);
             sizeTxt = info.exists ? `${Math.round((info.size || 0) / 1024)}KB` : 'missing';
           } catch { sizeTxt = 'err'; }
-          setDiagText(`enc:${tEncEnd - tEnc}ms jpg:${okSig ? 'ok' : 'BAD'} sig:${bytesToHexPrefix(raw.data, 6)} size:${sizeTxt} avg:${avg}`);
+          setDiagText((d) => (d ? `${d} | ` : '') + `enc:${tEncEnd - tEnc}ms jpg:${okSig ? 'ok' : 'BAD'} sig:${bytesToHexPrefix(raw.data, 6)} size:${sizeTxt} ${avg}`);
           setPreviewUri(fileUri);
         })
         .catch((e: unknown) => {
