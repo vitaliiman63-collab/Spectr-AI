@@ -527,6 +527,8 @@ export default function PhotoEditorScreen() {
   const [previewUri, setPreviewUri] = useState<string>('');
   const [renderError, setRenderError] = useState<string | null>(null);
   const [diagText, setDiagText] = useState<string>('');
+  const [diagEnc, setDiagEnc] = useState<string>('');
+  const encSeqRef = useRef(0);
   const [imgAspect, setImgAspect] = useState(0.75);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [histTick, setHistTick] = useState(0);
@@ -737,6 +739,7 @@ useEffect(() => {
       const tEncEnd = Date.now();
       const okSig = raw.length >= 3 && raw[0] === 0xff && raw[1] === 0xd8 && raw[2] === 0xff;
       const avg = bitmapAvg(bmp);
+      const a = adjRef.current;
       const flip = previewFlipRef.current;
       previewFlipRef.current = 1 - flip;
       const fileUri = `${FileSystem.cacheDirectory}spectrai_preview_${flip === 0 ? 'a' : 'b'}.jpg`;
@@ -748,7 +751,7 @@ useEffect(() => {
             const info = await FileSystem.getInfoAsync(fileUri);
             sizeTxt = info.exists ? `${Math.round((info.size || 0) / 1024)}KB` : 'missing';
           } catch { sizeTxt = 'err'; }
-          setDiagText((d) => (d ? `${d} | ` : '') + `enc:${tEncEnd - tEnc}ms jpg:${okSig ? 'ok' : 'BAD'} sig:${bytesToHexPrefix(raw, 6)} size:${sizeTxt} ${avg}`);
+          setDiagEnc(`#${++encSeqRef.current} br:${a.brightness ?? 0} ct:${a.contrast ?? 0} sat:${a.saturation ?? 0} enc:${tEncEnd - tEnc}ms jpg:${okSig ? 'ok' : 'BAD'} sig:${bytesToHexPrefix(raw, 6)} size:${sizeTxt} ${avg}`);
           setPreviewUri(fileUri);
         })
         .catch((e: unknown) => {
@@ -1337,6 +1340,11 @@ useEffect(() => {
             <Text style={styles.diagText} numberOfLines={2}>
               {diagText}
             </Text>
+            {diagEnc ? (
+              <Text style={styles.diagText} numberOfLines={2}>
+                {diagEnc}
+              </Text>
+            ) : null}
           </View>
         ) : null}
 
