@@ -592,6 +592,12 @@ export default function PhotoEditorScreen() {
       y: Math.max(-maxY, Math.min(maxY, z.y)),
     };
   }, [box.w, box.h, imgAspect]);
+  // PanResponder создаётся один раз и захватывает замыкание первого рендера,
+  // где box/imgAspect ещё пустые — поэтому кламп через ref с актуальной версией.
+  const clampZoomRef = useRef<(z: { scale: number; x: number; y: number }) => { scale: number; x: number; y: number }>(
+    (z) => z
+  );
+  clampZoomRef.current = clampZoom;
 
   const zoomResponder = useRef(
     PanResponder.create({
@@ -631,12 +637,12 @@ export default function PhotoEditorScreen() {
           const cx = (a.pageX + b.pageX) / 2 - offsetRef.current.x;
           const cy = (a.pageY + b.pageY) / 2 - offsetRef.current.y;
           const k = scale / p.scale;
-          setZoom(clampZoom({ scale, x: cx - (p.cx - p.ox) * k, y: cy - (p.cy - p.oy) * k }));
+          setZoom(clampZoomRef.current({ scale, x: cx - (p.cx - p.ox) * k, y: cy - (p.cy - p.oy) * k }));
         } else if (zoomRef.current.scale > 1) {
           const last = panLastRef.current;
           if (last) {
             const z = zoomRef.current;
-            setZoom(clampZoom({ ...z, x: z.x + (e.nativeEvent.pageX - last.x), y: z.y + (e.nativeEvent.pageY - last.y) }));
+            setZoom(clampZoomRef.current({ ...z, x: z.x + (e.nativeEvent.pageX - last.x), y: z.y + (e.nativeEvent.pageY - last.y) }));
           }
           panLastRef.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
         }
@@ -650,7 +656,7 @@ export default function PhotoEditorScreen() {
           const now = Date.now();
           const lt = tapRef.current;
           if (now - lt.time < 320 && Math.hypot(e.nativeEvent.pageX - lt.x, e.nativeEvent.pageY - lt.y) < 28) {
-            setZoom(clampZoom({ scale: 2.5, x: 0, y: 0 }));
+            setZoom(clampZoomRef.current({ scale: 2.5, x: 0, y: 0 }));
             tapRef.current = { time: 0, x: 0, y: 0 };
           } else {
             tapRef.current = { time: now, x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
