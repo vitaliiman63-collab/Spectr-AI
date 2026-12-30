@@ -445,20 +445,20 @@ export default function EditorScreen() {
       const total = regions.reduce((s, r) => s + r.duration, 0);
       showAlert(
         t('editor.appliedAllTitle'),
-        t('editor.appliedAllMsg', { effect: effectId, count: regions.length, total: total.toFixed(1) })
+        t('editor.appliedAllMsg', { effect: t(`effects.${effectId}`), count: regions.length, total: total.toFixed(1) })
       );
     } else if (activeRegion) {
       showAlert(
         t('editor.appliedSelTitle'),
         t('editor.appliedSelMsg', {
-          effect: effectId,
+          effect: t(`effects.${effectId}`),
           start: activeRegion.startTime.toFixed(1),
           end: activeRegion.endTime.toFixed(1),
           dur: activeRegion.duration.toFixed(1),
         })
       );
     } else {
-      showAlert(t('editor.appliedAllAudioTitle'), t('editor.appliedAllAudioMsg', { effect: effectId }));
+      showAlert(t('editor.appliedAllAudioTitle'), t('editor.appliedAllAudioMsg', { effect: t(`effects.${effectId}`) }));
     }
   };
 
