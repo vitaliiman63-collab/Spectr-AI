@@ -597,6 +597,9 @@ export default function PhotoEditorScreen() {
   const prevPreviewUriRef = useRef<string>('');
   const renderErrShownRef = useRef(false);
   const renderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hiResTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hiResCapRef = useRef(2400);
+  const lastZoomLogRef = useRef('');
   const [zoom, setZoom] = useState({ scale: 1, x: 0, y: 0 });
   const [originalUri, setOriginalUri] = useState('');
   const [originalHold, setOriginalHold] = useState(false);
@@ -664,6 +667,8 @@ export default function PhotoEditorScreen() {
           }, 180);
         }
         if (touches.length > 1) {
+          if (origHoldTimerRef.current) { clearTimeout(origHoldTimerRef.current); origHoldTimerRef.current = null; holdStartRef.current = null; }
+          if (hiResTimerRef.current) { clearTimeout(hiResTimerRef.current); hiResTimerRef.current = null; }
           const a = touches[0];
           const b = touches[1];
           const dist = Math.hypot(b.pageX - a.pageX, b.pageY - a.pageY);
@@ -693,6 +698,20 @@ export default function PhotoEditorScreen() {
           setOriginalHold(false);
         }
         if (touches.length > 1) {
+          if (!pinchRef.current) {
+            // На Android, если первый палец был положен до захвата, grant со вторым пальцем
+            // не приходит — инициализируем пинч прямо здесь.
+            const z0 = zoomRef.current;
+            const d0 = Math.max(20, Math.hypot(touches[1].pageX - touches[0].pageX, touches[1].pageY - touches[0].pageY));
+            pinchRef.current = {
+              dist: d0,
+              scale: z0.scale,
+              cx: (touches[0].pageX + touches[1].pageX) / 2 - offsetRef.current.x,
+              cy: (touches[0].pageY + touches[1].pageY) / 2 - offsetRef.current.y,
+              ox: z0.x,
+              oy: z0.y,
+            };
+          }
           const p = pinchRef.current;
           if (!p) return;
           const a = touches[0];
@@ -716,7 +735,8 @@ export default function PhotoEditorScreen() {
         pinchRef.current = null;
         panLastRef.current = null;
         if (zoomRef.current.scale > 1.02) {
-          void renderPreviewNow(true);
+          if (hiResTimerRef.current) clearTimeout(hiResTimerRef.current);
+          hiResTimerRef.current = setTimeout(() => { hiResTimerRef.current = null; void renderPreviewNow(true); }, 400);
         }
         if (origHoldTimerRef.current) {
           clearTimeout(origHoldTimerRef.current);
@@ -725,7 +745,11 @@ export default function PhotoEditorScreen() {
         originalHoldRef.current = false;
         holdStartRef.current = null;
         setOriginalHold(false);
-        diagLog('photo', `zoom s:${zoomRef.current.scale.toFixed(2)} x:${Math.round(zoomRef.current.x)} y:${Math.round(zoomRef.current.y)}`);
+        const zoomLog = `zoom s:${zoomRef.current.scale.toFixed(2)} x:${Math.round(zoomRef.current.x)} y:${Math.round(zoomRef.current.y)}`;
+        if (zoomLog !== lastZoomLogRef.current) {
+          lastZoomLogRef.current = zoomLog;
+          diagLog('photo', zoomLog);
+        }
         if (zoomRef.current.scale <= 1.02) {
           setZoom({ scale: 1, x: 0, y: 0 });
           const now = Date.now();
@@ -848,9 +872,20 @@ useEffect(() => {
       processedRef.current = bmp;
       if (rotRef.current) bmp = rotateBitmap(bmp, rotRef.current);
       if (flipRef.current) bmp = flipBitmap(bmp);
+      if (hiRes && box.w && box.h) {
+        // hi-res рендерим только столько, сколько реально видно на экране при текущем зуме
+        // (cap 2400 остаётся потолком; на слабых телефонах cap адаптивно снижается)
+        const target = Math.max(900, Math.min(hiResCapRef.current, Math.round(Math.max(box.w, box.h) * zoomRef.current.scale * 2.2)));
+        if (Math.max(bmp.width, bmp.height) > target) bmp = resizeBitmap(bmp, target);
+      }
       const tEnc = Date.now();
       const raw = await encodeBitmapJpeg(bmp, 82);
       const tEncEnd = Date.now();
+      if (hiRes && tEncEnd - tEnc > 2000 && hiResCapRef.current > 1200) {
+        // телефон кодирует дольше 2с — снижаем потолок hi-res на 20% до разумного предела
+        hiResCapRef.current = Math.max(1200, Math.round(hiResCapRef.current * 0.8));
+        diagLog('photo', `hiResCap:${hiResCapRef.current}`);
+      }
       const okSig = raw.length >= 3 && raw[0] === 0xff && raw[1] === 0xd8 && raw[2] === 0xff;
       const avg = bitmapAvg(bmp);
       const a = adjRef.current;
@@ -872,7 +907,8 @@ useEffect(() => {
           prevPreviewUriRef.current = fileUri;
           setPreviewUri(fileUri);
           if (prevUri) {
-            void FileSystem.deleteAsync(prevUri, { idempotent: true }).catch(() => {});
+            const doomed = prevUri;
+            setTimeout(() => { void FileSystem.deleteAsync(doomed, { idempotent: true }).catch(() => {}); }, 1500);
           }
         })
         .catch((e: unknown) => {
@@ -903,6 +939,7 @@ useEffect(() => {
   useEffect(
     () => () => {
       if (renderTimerRef.current) clearTimeout(renderTimerRef.current);
+      if (hiResTimerRef.current) clearTimeout(hiResTimerRef.current);
     },
     []
   );
@@ -1753,7 +1790,6 @@ const styles = StyleSheet.create({
     flex: 1,
     margin: spacing.sm,
     borderRadius: borderRadius.sm,
-    backgroundColor: colors.surfaceElevated,
     overflow: 'hidden',
   },
   image: { width: '100%', height: '100%' },
