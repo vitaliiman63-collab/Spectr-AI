@@ -57,22 +57,24 @@ const formatPrecise = (s: number) => {
 
 type WavePoint = { x: number; amp: number };
 
+// WavePad-стиль: волна — плотные вертикальные столбики без диагональных клиньев.
 function buildWavePath(points: WavePoint[], height: number, inset = 3): string {
   if (points.length === 0) return '';
   const mid = height / 2;
   const half = Math.max(1, (height - inset * 2) / 2);
-  const tops: string[] = [];
-  const bots: string[] = [];
-  for (let i = 0; i < points.length; i++) {
+  const n = points.length;
+  const step = n > 1 ? Math.abs(points[1].x - points[0].x) : 6;
+  const gap = step >= 3 ? 1.2 : 0;
+  const barW = Math.max(1, step - gap);
+  let d = '';
+  for (let i = 0; i < n; i++) {
     const { x, amp } = points[i];
-    const h = Math.max(1, Math.min(1, Math.abs(amp)) * half);
+    const h = Math.max(0.5, Math.min(1, Math.abs(amp)) * half);
     const xt = x.toFixed(2);
-    tops.push(`L ${xt} ${(mid - h).toFixed(2)}`);
-    bots.push(`L ${xt} ${(mid + h).toFixed(2)}`);
+    const bw = barW.toFixed(2);
+    d += `M ${xt} ${(mid - h).toFixed(2)} h ${bw} v ${(2 * h).toFixed(2)} h -${bw} Z `;
   }
-  const x0 = points[0].x.toFixed(2);
-  const x1 = points[points.length - 1].x.toFixed(2);
-  return `M ${x0} ${mid.toFixed(2)} ${tops.join(' ')} ${bots.slice().reverse().join(' ')} L ${x1} ${mid.toFixed(2)} Z`;
+  return d.trimEnd();
 }
 
 export function WaveformTimeline({
