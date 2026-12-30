@@ -183,7 +183,7 @@ export function EffectsShutter({
 
       {/* Карточка пресетов / QR / импорт-экспорт */}
       {open && showMore ? (
-        <View style={[styles.moreCard, isRight ? { right: 86, left: 12 } : { left: 86, right: 12 }]}>
+        <View style={[styles.moreCard, isRight ? { right: 86 } : { left: 86 }]}>
           <PresetManager
             presets={presets}
             hasRegions={hasRegions}
@@ -200,7 +200,7 @@ export function EffectsShutter({
 
       {/* Карточка параметров эффекта */}
       {open && activeConfig && !showMore ? (
-        <View style={[styles.paramsCard, isRight ? { right: 86, left: 12 } : { left: 86, right: 12 }]}>
+        <View style={[styles.paramsCard, isRight ? { right: 86 } : { left: 86 }]}>
           <View style={styles.paramsHeader}>
             <MaterialIcons name={activeConfig.icon} size={18} color={colors.accentPrimary} />
             <Text style={styles.paramsTitle} numberOfLines={1}>
@@ -377,6 +377,7 @@ const styles = StyleSheet.create({
   paramsCard: {
     position: 'absolute',
     bottom: 104,
+    width: 320,
     backgroundColor: colors.surface,
     borderRadius: borderRadius.lg,
     borderWidth: 1,
@@ -389,6 +390,7 @@ const styles = StyleSheet.create({
   moreCard: {
     position: 'absolute',
     bottom: 104,
+    width: 320,
     backgroundColor: colors.surface,
     borderRadius: borderRadius.lg,
     borderWidth: 1,
