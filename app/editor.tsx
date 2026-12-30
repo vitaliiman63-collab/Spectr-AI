@@ -1411,7 +1411,7 @@ export default function EditorScreen() {
                 <MaterialIcons name="close" size={18} color={colors.textMuted} />
               </Pressable>
             </View>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 16 }}>
+            <View>
               <AICleanPanel
                 aiState={aiState}
                 isProcessing={isProcessing}
@@ -1421,7 +1421,7 @@ export default function EditorScreen() {
                 onUpdatePreference={updatePreference}
                 onToggleAuto={toggleAutoMode}
               />
-            </ScrollView>
+            </View>
           </Animated.View>
         </>
       )}
@@ -2076,7 +2076,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 65,
   },
   aiSideCard: {
-    position: 'absolute', zIndex: 70, bottom: 104, maxHeight: 420,
+    position: 'absolute', zIndex: 70, bottom: 104,
     backgroundColor: colors.surface, borderRadius: borderRadius.lg,
     borderWidth: 1, borderColor: colors.surfaceBorder,
     padding: 12,
