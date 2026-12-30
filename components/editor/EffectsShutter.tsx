@@ -424,9 +424,8 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   paramHint: { color: colors.textMuted, fontSize: 11, lineHeight: 15 },
-  actionRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  actionRow: { flexDirection: 'column', gap: 8, marginTop: 4 },
   previewBtn: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -439,7 +438,6 @@ const styles = StyleSheet.create({
   previewBtnText: { color: colors.accentPrimary, fontSize: 13, fontWeight: '600' },
   previewBtnActive: { backgroundColor: colors.accentPrimary, borderColor: colors.accentPrimary },
   applyBtn: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

@@ -36,10 +36,10 @@ export const EFFECTS: EffectConfig[] = [
     { id: 'damping', labelKey: 'effects.paramDamping', value: 0.5, min: 0, max: 1, unit: '', steps: [0.1, 0.3, 0.5, 0.7, 0.9, 1.0] },
   ]},
   { id: 'eq', icon: 'equalizer', category: 'utility', params: [
-    { id: 'low', labelKey: 'effects.paramLow', value: 0, min: -12, max: 12, unit: 'dB', steps: [-12, -6, 0, 6, 12, 12] },
-    { id: 'mid', labelKey: 'effects.paramMid', value: 0, min: -12, max: 12, unit: 'dB', steps: [-12, -6, 0, 6, 12, 12] },
-    { id: 'high', labelKey: 'effects.paramHigh', value: 0, min: -12, max: 12, unit: 'dB', steps: [-12, -6, 0, 6, 12, 12] },
-    { id: 'presence', labelKey: 'effects.paramPresence', value: 0, min: -12, max: 12, unit: 'dB', steps: [-12, -6, 0, 6, 12, 12] },
+    { id: 'low', labelKey: 'effects.paramLow', value: 0, min: -12, max: 12, unit: 'dB', steps: [-12, -6, 0, 6, 12] },
+    { id: 'mid', labelKey: 'effects.paramMid', value: 0, min: -12, max: 12, unit: 'dB', steps: [-12, -6, 0, 6, 12] },
+    { id: 'high', labelKey: 'effects.paramHigh', value: 0, min: -12, max: 12, unit: 'dB', steps: [-12, -6, 0, 6, 12] },
+    { id: 'presence', labelKey: 'effects.paramPresence', value: 0, min: -12, max: 12, unit: 'dB', steps: [-12, -6, 0, 6, 12] },
   ]},
   { id: 'compressor', icon: 'compress', category: 'utility', params: [
     { id: 'threshold', labelKey: 'effects.paramThreshold', value: -20, min: -60, max: 0, unit: 'dB', steps: [-60, -40, -20, -10, -5, 0] },
@@ -55,7 +55,7 @@ export const EFFECTS: EffectConfig[] = [
   ]},
   { id: 'pitch', icon: 'trending-up', category: 'creative', params: [
     { id: 'semitones', labelKey: 'effects.paramSemitones', value: 0, min: -12, max: 12, unit: 'st', steps: [-12, -7, -3, 0, 3, 7] },
-    { id: 'fine', labelKey: 'effects.paramFine', value: 0, min: -100, max: 100, unit: 'cent', steps: [-100, -50, 0, 50, 100, 100] },
+    { id: 'fine', labelKey: 'effects.paramFine', value: 0, min: -100, max: 100, unit: 'cent', steps: [-100, -50, 0, 50, 100] },
   ]},
   { id: 'normalize', icon: 'signal-cellular-alt', category: 'utility', params: [
     { id: 'target', labelKey: 'effects.paramTarget', value: -1, min: -12, max: 0, unit: 'dB', steps: [-12, -6, -3, -1, -0.5, 0] },
