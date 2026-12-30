@@ -26,6 +26,13 @@ const WINDOWS: Array<'hann' | 'hamming' | 'blackman'> = ['hann', 'hamming', 'bla
 type FftResolution = (typeof RESOLUTIONS)[number];
 
 const SAMPLE_RATE = 44100;
+
+function pluralSuffix(n: number): 'one' | 'few' | 'many' {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return 'one';
+  if (m10 >= 2 && m10 <= 4 && !(m100 >= 12 && m100 <= 14)) return 'few';
+  return 'many';
+}
 const MIN_FREQ = 20;
 const MAX_FREQ = 20000;
 const DB_MIN = -80;
@@ -218,7 +225,7 @@ export default function FrequencyAnalysis() {
     }
     showAlert(
       t('fft.sentToEqTitle'),
-      t('fft.sentToEqMsg', { count: peaks.length })
+      t(`fft.sentToEqMsg_${pluralSuffix(peaks.length)}`, { count: peaks.length })
     );
     setTimeout(() => router.back(), 800);
   };
@@ -229,8 +236,8 @@ export default function FrequencyAnalysis() {
       return;
     }
     const msg = mode === 'boost'
-      ? t('fft.autoAppliedBoostMsg', { count: peaks.length })
-      : t('fft.autoAppliedCutMsg', { count: peaks.length });
+      ? t(`fft.autoAppliedBoostMsg_${pluralSuffix(peaks.length)}`, { count: peaks.length })
+      : t(`fft.autoAppliedCutMsg_${pluralSuffix(peaks.length)}`, { count: peaks.length });
     showAlert(t('fft.autoAppliedTitle'), msg);
     setTimeout(() => router.back(), 900);
   };
