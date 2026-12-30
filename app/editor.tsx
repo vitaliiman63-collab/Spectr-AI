@@ -14,7 +14,7 @@ import { enhanceWavUri } from '@/services/audio-enhance';
 import { diagLog } from '@/services/diagnostics';
 import { AICleanPanel } from '@/components/editor/AICleanPanel';
 import { EffectsShutter } from '@/components/editor/EffectsShutter';
-import { RegionEffectsPanel, REGION_EFFECTS_LIST } from '@/components/editor/RegionEffectsPanel';
+import { REGION_EFFECTS_LIST } from '@/components/editor/RegionEffectsPanel';
 import { QRSyncModal } from '@/components/editor/QRSyncModal';
 import { EqualizerModal } from '@/components/editor/EqualizerModal';
 import { LevelsMenu, LEVELS_TOOLS } from '@/components/editor/LevelsMenu';
@@ -22,7 +22,7 @@ import { useAudioEditor } from '@/hooks/useAudioEditor';
 import { useAudioPlayer } from '@/hooks/useAudioPlayer';
 import { useTabState } from '@/hooks/useTabState';
 import { useAutosave } from '@/hooks/useAutosave';
-import { useTimeline, MOCK_MARKERS, ImportMode, DuplicateOffset, DuplicateChainMode, SelectionPreset } from '@/hooks/useTimeline';
+import { useTimeline, ImportMode, DuplicateOffset, DuplicateChainMode, SelectionPreset } from '@/hooks/useTimeline';
 import { useChainTemplates } from '@/hooks/useChainTemplates';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAlert } from '@/template';
@@ -182,11 +182,8 @@ export default function EditorScreen() {
     return out.length >= 10 ? out : realWaveData;
   }, [realWaveData, cutRanges, sessionDuration]);
 
-  // AI-детекции пересчитываются в смонтированное время.
-  const markerTimes = useMemo(
-    () => MOCK_MARKERS.map((m) => rawToVirtualMs(cutRanges, m.timeSeconds * 1000) / 1000),
-    [cutRanges]
-  );
+  // Детекции-заглушки убраны с таймлайна (владелец 21:29): маркеров нет до реального детектора.
+  const markerTimes: number[] = [];
 
   // Per-tab state persistence
   const tabState = useTabState(activeFileId);
@@ -955,11 +952,6 @@ export default function EditorScreen() {
     }
   };
 
-  const handleSelectAllDetections = () => {
-    timeline.selectAllDetections(2);
-    showAlert(t('editor.allDetectedTitle'), t('editor.allDetectedMsg', { count: MOCK_MARKERS.length }));
-  };
-
   const handleToggleLoop = () => {
     if (!activeRegion) {
       showAlert(t('editor.noSelTitle'), t('editor.noSelMsg'));
@@ -1215,21 +1207,14 @@ export default function EditorScreen() {
         />
 
         <View style={styles.paddedGroup}>
-          <View style={styles.smartBar}>
-            <Pressable style={styles.smartBtn} onPress={handleSelectAllDetections}>
-              <MaterialIcons name="filter-tilt-shift" size={14} color={colors.aiDetection} />
-              <Text style={styles.smartBtnText}>{t('editor.selectAll')}</Text>
-              <View style={styles.smartBadge}>
-                <Text style={styles.smartBadgeText}>{MOCK_MARKERS.length}</Text>
-              </View>
-            </Pressable>
-            {regions.length > 0 ? (
+          {regions.length > 0 ? (
+            <View style={styles.smartBar}>
               <Pressable style={styles.smartBtnSecondary} onPress={timeline.clearRegions}>
                 <MaterialIcons name="clear-all" size={14} color={colors.textSecondary} />
                 <Text style={styles.smartBtnSecondaryText}>{t('editor.clear')}</Text>
               </Pressable>
-            ) : null}
-          </View>
+            </View>
+          ) : null}
 
           {activeRegion ? (
             <View style={styles.selectionActions}>
@@ -1301,31 +1286,6 @@ export default function EditorScreen() {
             </View>
           ) : null}
 
-          {regions.length > 0 ? (
-            <RegionEffectsPanel
-              regions={regions}
-              activeRegionId={timeline.activeRegionId}
-              regionEffectChains={regionEffectChains}
-              chainPresets={chainPresets}
-              onSetActive={timeline.setActiveRegionId}
-              onReorderRegions={reorderRegions}
-              onDuplicateRegion={handleDuplicateRegion}
-              onSplitRegion={handleSplitRegion}
-              onAddEffect={addEffectToChain}
-              onRemoveEffect={removeEffectFromChain}
-              onReorderEffect={reorderChainEffect}
-              onUpdateIntensity={updateChainEffectIntensity}
-              onSetBypass={setChainBypass}
-              onSaveChainPreset={handleSaveChainPreset}
-              onApplyChainPreset={handleApplyChainPreset}
-              onApplyBuiltinTemplate={handleApplyBuiltinTemplate}
-              onDeleteChainPreset={handleDeleteChainPreset}
-              onWarnEmptyChain={() =>
-                showAlert(t('editor.noChainToSaveTitle'), t('editor.noChainToSaveMsg'))
-              }
-              onApplyAll={handleApplyAllChains}
-            />
-          ) : null}
 
           <View style={styles.playbackSection}>
             <View style={styles.transportGroup}>
