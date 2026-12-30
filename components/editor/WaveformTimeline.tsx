@@ -105,6 +105,7 @@ export function WaveformTimeline({
 }: Props) {
   const { t } = useLanguage();
   const [detailWidth, setDetailWidth] = useState(300);
+  const [freqOpen, setFreqOpen] = useState(false);
   const [overviewWidth, setOverviewWidth] = useState(300);
   const [isDragging, setIsDragging] = useState<'start' | 'end' | null>(null);
   const initialSel = useRef<{ start: number; end: number } | null>(null);
@@ -648,101 +649,6 @@ export function WaveformTimeline({
         <Text style={styles.duration}>{formatTime(totalDuration)}</Text>
       </View>
 
-      {/* OVERVIEW PANEL */}
-      <View style={styles.panelLabel}>
-        <MaterialIcons name="map" size={10} color={colors.textMuted} />
-        <Text style={styles.panelLabelText}>{t('editor.overview')}</Text>
-        <Text style={styles.panelLabelHint}>{t('editor.overviewHint')}</Text>
-      </View>
-      <View
-        ref={overviewViewRef}
-        style={styles.overviewContainer}
-        onLayout={handleOverviewLayout}
-        {...overviewResponder.panHandlers}
-      >
-        <View style={styles.overviewCenter} />
-        <View style={styles.overviewWave} pointerEvents="none">
-          {overviewWidth > 4 ? (
-            <Svg
-              width="100%"
-              height="100%"
-              viewBox={`0 0 ${Math.max(1, Math.round(overviewWidth))} ${OVERVIEW_HEIGHT}`}
-              preserveAspectRatio="none"
-            >
-              <Path d={overviewPath} fill="#1E5F58" />
-              <Path d={overviewPathInView} fill="#42E8D8" />
-            </Svg>
-          ) : null}
-        </View>
-        {regions.map((r) => (
-          <View
-            key={`ov-r-${r.id}`}
-            pointerEvents="none"
-            style={{
-              position: 'absolute',
-              top: 2,
-              bottom: 2,
-              left: `${r.startPercent * 100}%`,
-              width: `${Math.max(0.5, (r.endPercent - r.startPercent) * 100)}%`,
-              backgroundColor: r.id === activeRegionId ? 'rgba(63,185,80,0.35)' : 'rgba(88,166,255,0.25)',
-              borderRadius: 2,
-            }}
-          />
-        ))}
-        {markersData.map((m) => {
-          const p = m.timeSeconds / totalDuration;
-          return (
-            <View
-              key={`ov-m-${m.id}`}
-              pointerEvents="none"
-              style={{
-                position: 'absolute',
-                top: 2,
-                left: `${p * 100}%`,
-                width: 3,
-                height: 6,
-                marginLeft: -1,
-                backgroundColor: m.confidence >= 0.8 ? colors.aiHighConfidence : colors.aiDetection,
-                borderRadius: 1,
-              }}
-            />
-          );
-        })}
-        {/* Overview playhead */}
-        {isPlayheadActive && activeRegion && overviewPlayheadLeft ? (
-          <Animated.View
-            pointerEvents="none"
-            style={{
-              position: 'absolute',
-              top: 0,
-              bottom: 0,
-              left: overviewPlayheadLeft,
-              width: 2,
-              marginLeft: -1,
-              backgroundColor: colors.accentPrimary,
-              zIndex: 8,
-            }}
-          />
-        ) : null}
-        {/* Viewport rectangle - draggable */}
-        <View
-          pointerEvents="none"
-          style={[
-            styles.viewportBox,
-            {
-              left: `${viewStart * 100}%`,
-              width: `${visibleRange * 100}%`,
-            },
-          ]}
-        >
-          <View style={styles.viewportEdge} />
-          <View style={styles.viewportCenter}>
-            <MaterialIcons name="drag-indicator" size={12} color={colors.background} />
-          </View>
-          <View style={styles.viewportEdgeRight} />
-        </View>
-      </View>
-
       {/* SELECTION INFO */}
       {activeRegion ? (
         <Animated.View style={[styles.selectionBadge, isLooping && styles.selectionBadgeLoop, { opacity: fadeAnim }]}>
@@ -781,14 +687,6 @@ export function WaveformTimeline({
           <Text style={styles.hintText}>{t('editor.pinchHint')}</Text>
         </View>
       )}
-
-      {/* DETAIL PANEL */}
-      <View style={styles.panelLabel}>
-        <MaterialIcons name="zoom-in" size={10} color={colors.textMuted} />
-        <Text style={styles.panelLabelText}>{t('editor.detail')}</Text>
-        <View style={{ flex: 1 }} />
-        <Text style={styles.panelLabelHint}>{visibleSeconds.toFixed(1)}s window</Text>
-      </View>
 
       <View style={styles.timeLabels}>
         {labelTimes.map((time, i) => (
@@ -983,12 +881,14 @@ export function WaveformTimeline({
         })}
       </View>
 
-      {/* FREQUENCY / SPECTROGRAM PANEL */}
-      <View style={styles.panelLabel}>
-        <MaterialIcons name="graphic-eq" size={10} color={colors.textMuted} />
-        <Text style={styles.panelLabelText}>{t('editor.freqPanelTitle')}</Text>
-        <View style={{ flex: 1 }} />
-        {onFreqZoomChange ? (
+      {/* FREQUENCY / SPECTROGRAM — сворачиваемая панель */}
+      <View style={styles.freqToggleRow}>
+        <Pressable style={styles.freqToggle} onPress={() => setFreqOpen((v) => !v)} hitSlop={6}>
+          <MaterialIcons name="graphic-eq" size={12} color={colors.textSecondary} />
+          <Text style={styles.freqToggleText}>{t('editor.freqPanelTitle')}</Text>
+          <MaterialIcons name={freqOpen ? 'expand-less' : 'expand-more'} size={16} color={colors.textMuted} />
+        </Pressable>
+        {freqOpen && onFreqZoomChange ? (
           <View style={styles.freqZoomChips}>
             {(['full', 'low', 'mid', 'high'] as const).map((range) => {
               const isActive = freqZoomRange === range;
@@ -1008,6 +908,7 @@ export function WaveformTimeline({
           </View>
         ) : null}
       </View>
+      {freqOpen ? (
       <View style={styles.freqRow}>
         <View style={styles.freqLabels} pointerEvents="none">
           {(() => {
@@ -1057,6 +958,7 @@ export function WaveformTimeline({
           </View>
         </View>
       </View>
+      ) : null}
 
       {zoomLevel > 1 ? (
         <View style={styles.scrollBar} {...scrollBarResponder.panHandlers}>
@@ -1468,6 +1370,21 @@ const styles = StyleSheet.create({
   detailValue: { color: colors.textPrimary, fontWeight: '600' },
   rulerRow: { height: 12, marginHorizontal: 2, marginBottom: 4 },
   rulerSvg: { flex: 1 },
+  freqToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+    marginBottom: 2,
+  },
+  freqToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 4,
+    paddingRight: 8,
+  },
+  freqToggleText: { color: colors.textSecondary, fontSize: 11, fontWeight: '700' },
 });
 
 
