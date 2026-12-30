@@ -288,7 +288,6 @@ export default function FrequencyAnalysis() {
         </Pressable>
         <View style={styles.headerCenter}>
           <Text style={styles.headerTitle}>{t('fft.title')}</Text>
-          <Text style={styles.headerSubtitle}>{t('fft.subtitle')}</Text>
         </View>
         <Pressable onPress={() => handleAutoApply('boost')} style={[styles.autoActionBtn, styles.boostBtn]} disabled={peaks.length === 0}>
           <MaterialIcons name="trending-up" size={12} color={peaks.length > 0 ? colors.background : colors.textMuted} />
@@ -338,7 +337,7 @@ export default function FrequencyAnalysis() {
                   style={[styles.chip, window === w && styles.chipActive]}
                   onPress={() => setWindow(w)}
                 >
-                  <Text style={[styles.chipText, window === w && styles.chipTextActive]}>
+                  <Text style={[styles.chipText, window === w && styles.chipTextActive]} numberOfLines={1}>
                     {t(`fft.window${w.charAt(0).toUpperCase() + w.slice(1)}`)}
                   </Text>
                 </Pressable>
@@ -499,7 +498,6 @@ export default function FrequencyAnalysis() {
           <Text style={styles.sectionLabel}>{t('fft.peaksTitle')}</Text>
           {peaks.length === 0 ? (
             <View style={styles.emptyPeaks}>
-              <MaterialIcons name="graphic-eq" size={32} color={colors.textMuted} />
               <Text style={styles.emptyPeaksText}>{t('fft.noPeaks')}</Text>
             </View>
           ) : (
@@ -584,7 +582,6 @@ const styles = StyleSheet.create({
   backBtn: { padding: 4 },
   headerCenter: { flex: 1 },
   headerTitle: { color: colors.textPrimary, fontSize: 16, fontWeight: '700' },
-  headerSubtitle: { color: colors.textSecondary, fontSize: 11, marginTop: 1 },
   sendBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -614,7 +611,7 @@ const styles = StyleSheet.create({
   chipRow: { flexDirection: 'row', gap: 4 },
   chip: {
     flex: 1,
-    paddingHorizontal: 8,
+    paddingHorizontal: 4,
     paddingVertical: 6,
     borderRadius: 6,
     backgroundColor: colors.surface,
@@ -623,7 +620,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   chipActive: { backgroundColor: colors.accentPrimary, borderColor: colors.accentPrimary },
-  chipText: { color: colors.textSecondary, fontSize: 10, fontWeight: '700', fontFamily: 'monospace' },
+  chipText: { color: colors.textSecondary, fontSize: 9, fontWeight: '700', fontFamily: 'monospace' },
   chipTextActive: { color: colors.background },
   autoRow: {
     flexDirection: 'row',
@@ -688,8 +685,8 @@ const styles = StyleSheet.create({
   peaksSection: { gap: 6 },
   emptyPeaks: {
     alignItems: 'center',
-    padding: spacing.md,
-    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: spacing.md,
     backgroundColor: colors.surface,
     borderRadius: borderRadius.sm,
     borderWidth: 1,
