@@ -347,21 +347,25 @@ export default function FrequencyAnalysis() {
           </View>
         </View>
 
-        {isRealSpectrum ? null : (
         <View style={styles.autoRow}>
           <View style={styles.autoInfo}>
             <MaterialIcons name={autoRefresh ? 'sync' : 'sync-disabled'} size={14} color={autoRefresh ? colors.signalActive : colors.textMuted} />
             <Text style={styles.autoLabel}>{t('fft.autoLabel')}</Text>
           </View>
           <Switch
-            value={autoRefresh}
+            value={autoRefresh && !isRealSpectrum}
+            disabled={isRealSpectrum}
             onValueChange={setAutoRefresh}
             trackColor={{ false: colors.surfaceBorder, true: colors.signalActive }}
             thumbColor={autoRefresh ? colors.background : colors.textMuted}
           />
-          <View style={{ flex: 1 }} />
+          {isRealSpectrum ? (
+            <Text style={[styles.autoHint, { flex: 1 }]}>{t('fft.autoRealHint')}</Text>
+          ) : (
+            <View style={{ flex: 1 }} />
+          )}
           <View style={styles.fpsBadge}>
-            <Text style={styles.fpsBadgeText}>{t('fft.fpsLabel', { fps: autoRefresh ? fps : 0 })}</Text>
+            <Text style={styles.fpsBadgeText}>{isRealSpectrum ? '—' : t('fft.fpsLabel', { fps: autoRefresh ? fps : 0 })}</Text>
           </View>
           <Pressable
             style={styles.refreshBtn}
@@ -376,7 +380,6 @@ export default function FrequencyAnalysis() {
             <Text style={styles.refreshBtnText}>{t('fft.refreshBtn')}</Text>
           </Pressable>
         </View>
-        )}
 
         {/* Spectrum visualization */}
         <View style={styles.spectrumHeader}>
@@ -634,6 +637,9 @@ const styles = StyleSheet.create({
   },
   autoInfo: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   autoLabel: { color: colors.textPrimary, fontSize: 12, fontWeight: '600' },
+  autoHint: {
+    fontSize: 10, color: colors.textMuted, marginRight: 8,
+  },
   srcBadge: {
     fontSize: 10, fontWeight: '700', color: colors.textMuted,
     paddingHorizontal: 6, paddingVertical: 2,
