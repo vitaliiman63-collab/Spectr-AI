@@ -1110,7 +1110,7 @@ const ru: TranslationDict = {
     cleanAudio: 'Очистить звук',
     profileNameVoiceClean: 'Очистка голоса',
     profileNameHeavyDenoise: 'Сильное шумоподавление',
-    profileNameGentleTouch: 'Мягкое касание',
+    profileNameGentleTouch: 'Деликатная очистка',
     wavOnlyTitle: 'Обработка работает для WAV',
     wavOnlyMsg: 'Очистка шума работает только для новых записей с микрофона (WAV). Сделайте новую запись через «Быстрый старт» → «Очистка голоса», затем откройте её в редакторе.',
     doneTitle: 'Звук очищен',
