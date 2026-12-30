@@ -223,10 +223,15 @@ export function EffectsShutter({
               0
             );
             return (
-              <View key={param.id} style={styles.paramRow}>
-                <Text style={styles.paramLabel} numberOfLines={1}>
-                  {t(param.labelKey)}
-                </Text>
+              <View key={param.id} style={styles.paramColumn}>
+                <View style={styles.paramHead}>
+                  <Text style={styles.paramLabel} numberOfLines={1}>
+                    {t(param.labelKey)}
+                  </Text>
+                  <Text style={styles.paramValue} numberOfLines={1}>
+                    {formatParamValue(currentValue, param.unit, param.id)}
+                  </Text>
+                </View>
                 <View style={styles.paramSteps}>
                   {param.steps.map((step, idx) => (
                     <Pressable
@@ -237,12 +242,12 @@ export function EffectsShutter({
                     />
                   ))}
                 </View>
-                <Text style={styles.paramValue} numberOfLines={1}>
-                  {formatParamValue(currentValue, param.unit, param.id)}
-                </Text>
               </View>
             );
           })}
+          {activeConfig.hintKey ? (
+            <Text style={styles.paramHint}>{t(activeConfig.hintKey)}</Text>
+          ) : null}
           <View style={styles.actionRow}>
             <Pressable
               style={[styles.previewBtn, isPreviewingId === activeConfig.id && styles.previewBtnActive]}
@@ -406,19 +411,19 @@ const styles = StyleSheet.create({
   },
   paramsHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   paramsTitle: { color: colors.textPrimary, fontSize: 14, fontWeight: '700', flex: 1 },
-  paramRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  paramLabel: { color: colors.textSecondary, fontSize: 12, fontWeight: '500', width: 84 },
-  paramSteps: { flex: 1, flexDirection: 'row', gap: 3, height: 20, alignItems: 'center' },
-  paramStep: { flex: 1, height: 10, borderRadius: 5, backgroundColor: colors.background },
+  paramColumn: { gap: 5 },
+  paramHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  paramLabel: { color: colors.textSecondary, fontSize: 12, fontWeight: '500', flex: 1, marginRight: 8 },
+  paramSteps: { flexDirection: 'row', gap: 3, height: 24, alignItems: 'center' },
+  paramStep: { flex: 1, height: 14, borderRadius: 7, backgroundColor: colors.background },
   paramStepActive: { backgroundColor: colors.accentPrimary },
   paramValue: {
     color: colors.textPrimary,
     fontSize: 12,
     fontFamily: 'monospace',
     fontWeight: '600',
-    width: 64,
-    textAlign: 'right',
   },
+  paramHint: { color: colors.textMuted, fontSize: 11, lineHeight: 15 },
   actionRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
   previewBtn: {
     flex: 1,

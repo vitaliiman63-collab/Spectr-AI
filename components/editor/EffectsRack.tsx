@@ -24,6 +24,7 @@ export interface EffectConfig {
   icon: keyof typeof MaterialIcons.glyphMap;
   category: EffectCategory;
   isQuickAction?: boolean;
+  hintKey?: string;
   params: EffectParam[];
 }
 
@@ -60,7 +61,7 @@ export const EFFECTS: EffectConfig[] = [
     { id: 'target', labelKey: 'effects.paramTarget', value: -1, min: -12, max: 0, unit: 'dB', steps: [-12, -6, -3, -1, -0.5, 0] },
   ]},
   // Quick actions with controls
-  { id: 'cut', icon: 'content-cut', category: 'utility', isQuickAction: true, params: [
+  { id: 'cut', icon: 'content-cut', category: 'utility', isQuickAction: true, hintKey: 'effects.hintJoin', params: [
     { id: 'fade', labelKey: 'effects.paramCrossfade', value: 5, min: 0, max: 100, unit: 'ms', steps: [0, 10, 25, 50, 75, 100] },
   ]},
   { id: 'amplify', icon: 'volume-up', category: 'utility', isQuickAction: true, params: [
