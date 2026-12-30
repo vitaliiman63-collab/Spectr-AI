@@ -118,14 +118,20 @@ export async function limitPeaksWav(uri: string, thresholdDb: number): Promise<A
   const peakDb = peak > 0 ? 20 * Math.log10(peak) : -120;
   if (peakDb <= thresholdDb) return null;
   const t = Math.pow(10, thresholdDb / 20);
-  const delta = peak - t;
-  for (let i = 0; i < samples.length; i++) {
-    const x = samples[i];
-    const a = Math.abs(x);
-    if (a > t) {
-      const u = (a - t) / delta;
-      samples[i] = Math.sign(x) * (t + delta * Math.tanh(u));
+  // Многопроходное сжатие: каждый проход плавно прижимает пики ближе к порогу,
+  // пока самые громкие не окажутся в пределах ~2% от -1 дБ. Ниже порога звук не трогается.
+  for (let pass = 0; pass < 8 && peak > t * 1.02; pass++) {
+    const delta = peak - t;
+    for (let i = 0; i < samples.length; i++) {
+      const x = samples[i];
+      const a = Math.abs(x);
+      if (a > t) {
+        const u = (a - t) / delta;
+        samples[i] = Math.sign(x) * (t + delta * Math.tanh(u));
+      }
     }
+    peak = 0;
+    for (let i = 0; i < samples.length; i++) { const c = Math.abs(samples[i]); if (c > peak) peak = c; }
   }
   const levels = computeLevels(samples, sampleRate);
   const outUri = await writeSamples(samples, sampleRate, 'lim');
