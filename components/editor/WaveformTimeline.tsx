@@ -57,6 +57,30 @@ const formatPrecise = (s: number) => {
 
 type WavePoint = { x: number; amp: number };
 
+// Цветовая шкала интенсивности спектра: тёмно-синий → синий → бирюза → жёлтый → красный.
+function specColor(v: number): string {
+  const x = Math.max(0, Math.min(1, v));
+  const stops: [number, [number, number, number]][] = [
+    [0.0, [24, 34, 66]],
+    [0.35, [32, 96, 190]],
+    [0.6, [46, 190, 205]],
+    [0.8, [244, 208, 72]],
+    [1.0, [236, 88, 56]],
+  ];
+  for (let s = 1; s < stops.length; s++) {
+    if (x <= stops[s][0]) {
+      const c0 = stops[s - 1][1];
+      const c1 = stops[s][1];
+      const k = (x - stops[s - 1][0]) / (stops[s][0] - stops[s - 1][0]);
+      const r = Math.round(c0[0] + (c1[0] - c0[0]) * k);
+      const g = Math.round(c0[1] + (c1[1] - c0[1]) * k);
+      const b = Math.round(c0[2] + (c1[2] - c0[2]) * k);
+      return `rgb(${r},${g},${b})`;
+    }
+  }
+  return 'rgb(236,88,56)';
+}
+
 // WavePad-стиль: волна — плотные вертикальные столбики без диагональных клиньев.
 function buildWavePath(points: WavePoint[], height: number, inset = 3): string {
   if (points.length === 0) return '';
@@ -931,13 +955,23 @@ export function WaveformTimeline({
               const cols = Math.max(1, freqVisible.length);
               const colW = w / cols;
               const bandH = h / FREQ_BANDS;
+              // Сглаживание по соседним колонкам: сплошное поле вместо отдельных полос.
+              const smoothed: number[][] = freqVisible.map((col, i) =>
+                col.map((v, b) => {
+                  const a = freqVisible[i - 1]?.[b] ?? v;
+                  const c = freqVisible[i + 1]?.[b] ?? v;
+                  return (a + v + c) / 3;
+                })
+              );
+              // Контраст: если спектр в целом тихий — растягиваем максимум к заметной яркости.
+              let maxI = 0.0001;
+              for (const col of smoothed) for (const v of col) if (v > maxI) maxI = v;
+              const gain = maxI < 0.45 ? Math.min(3.5, 0.85 / maxI) : 1;
               const rects: React.ReactElement[] = [];
-              freqVisible.forEach((col, colIdx) => {
+              smoothed.forEach((col, colIdx) => {
                 col.forEach((intensity, bIdx) => {
                   if (!freqBandFilter(bIdx)) return;
-                  const boosted = freqZoomRange !== 'full' ? Math.min(1, intensity * 1.4) : intensity;
-                  const hue = 220 - bIdx * 40;
-                  const alpha = Math.max(0.05, intensity);
+                  const boosted = Math.max(0, Math.min(1, (freqZoomRange !== 'full' ? intensity * 1.4 : intensity) * gain));
                   rects.push(
                     <Rect
                       key={`fq-${colIdx}-${bIdx}`}
@@ -945,8 +979,8 @@ export function WaveformTimeline({
                       y={h - (bIdx + 1) * bandH}
                       width={colW + 0.5}
                       height={bandH}
-                      fill={`hsl(${hue}, 70%, ${Math.round(30 + boosted * 40)}%)`}
-                      fillOpacity={alpha}
+                      fill={specColor(boosted)}
+                      fillOpacity={1}
                     />
                   );
                 });

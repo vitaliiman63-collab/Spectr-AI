@@ -137,6 +137,11 @@ export default function EditorScreen() {
         const wavUri = await ensureWavUri(activeAudioUri);
         const res = await analyzeWavSpectrum(wavUri, 72);
         if (!cancelled) setSpectrumData(res.data);
+        if (!cancelled) {
+          let mx = 0;
+          for (const col of res.data) for (const v of col) if (v > mx) mx = v;
+          diagLog('fx', `spec:done cols:${res.data.length} max:${mx.toFixed(2)}`);
+        }
       } catch (e) {
         if (!cancelled) setSpectrumData(null);
         diagLog('fx', `spectrumFail:${e instanceof Error ? e.message.slice(0, 60) : 'unknown'}`);
