@@ -230,7 +230,8 @@ export function EffectsShutter({
             const sliderScale = 1 / step;
             const sliderMin = Math.round((isLog ? Math.log2(param.min) : param.min) * sliderScale);
             const sliderMax = Math.round((isLog ? Math.log2(param.max) : param.max) * sliderScale);
-            const sliderValue = Math.round((isLog ? Math.log2(currentValue) : currentValue) * sliderScale);
+            const rawSliderValue = Math.round((isLog ? Math.log2(currentValue) : currentValue) * sliderScale);
+            const sliderValue = Math.min(sliderMax, Math.max(sliderMin, rawSliderValue));
             const currentIndex = param.steps.reduce(
               (closest, step, idx) =>
                 Math.abs(step - currentValue) < Math.abs(param.steps[closest] - currentValue) ? idx : closest,
@@ -264,7 +265,8 @@ export function EffectsShutter({
                     max={sliderMax}
                     onChange={(v) => {
                       const raw = v / sliderScale;
-                      const out = isLog ? Math.pow(2, raw) : raw;
+                      const exact = isLog ? Math.pow(2, raw) : raw;
+                      const out = Math.max(param.min, Math.min(param.max, exact));
                       setParamValue(activeConfig.id, param.id, out);
                     }}
                   />
