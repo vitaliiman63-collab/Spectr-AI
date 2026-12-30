@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet, Animated, useWindowDimensions } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -206,14 +206,6 @@ export default function EditorScreen() {
   const [qrVisible, setQrVisible] = useState(false);
   const [aiModalVisible, setAiModalVisible] = useState(false);
   const { width: winW, height: winH } = useWindowDimensions();
-  const aiAnim = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (aiModalVisible) {
-      Animated.timing(aiAnim, { toValue: 1, duration: 180, useNativeDriver: true }).start();
-    } else {
-      aiAnim.setValue(0);
-    }
-  }, [aiModalVisible, aiAnim]);
   const aiCardW = Math.max(240, winW - 86 - spacing.xl);
   const [playheadTime, setPlayheadTime] = useState<number | null>(null);
   const [eqVisible, setEqVisible] = useState(false);
@@ -1388,20 +1380,11 @@ export default function EditorScreen() {
       {aiModalVisible && (
         <>
           <Pressable style={styles.aiBackdrop} onPress={() => setAiModalVisible(false)} />
-          <Animated.View
+          <View
             style={[
               styles.aiSideCard,
               { width: aiCardW },
               shutterSide === 'right' ? { right: 86 } : { left: 86 },
-              {
-                transform: [{
-                  translateX: aiAnim.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [shutterSide === 'right' ? 60 : -60, 0],
-                  }),
-                }],
-                opacity: aiAnim,
-              },
             ]}
           >
             <View style={styles.aiCardHeader}>
@@ -1422,7 +1405,7 @@ export default function EditorScreen() {
                 onToggleAuto={toggleAutoMode}
               />
             </View>
-          </Animated.View>
+          </View>
         </>
       )}
 
@@ -2076,7 +2059,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 65,
   },
   aiSideCard: {
-    position: 'absolute', zIndex: 70, bottom: 104,
+    position: 'absolute', zIndex: 70, bottom: 104, maxHeight: 420,
     backgroundColor: colors.surface, borderRadius: borderRadius.lg,
     borderWidth: 1, borderColor: colors.surfaceBorder,
     padding: 12,
