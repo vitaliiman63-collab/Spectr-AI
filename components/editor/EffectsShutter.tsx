@@ -114,9 +114,11 @@ export function EffectsShutter({
     onPreview(activeConfig.id, buildParams(activeConfig), scope);
   };
 
+  // Тап по иконке эффекта ВСЕГДА открывает карточку (без тогла) — предсказуемо для пользователя.
+  // Закрытие карточки: крестик на карточке, язычок, тап по фону.
   const onEffectPress = (effect: EffectConfig) => {
     setShowMore(false);
-    setActiveEffect(activeEffect === effect.id ? null : effect.id);
+    setActiveEffect(effect.id);
   };
 
   const formatParamValue = (val: number, unit: string, paramId: string) => {
