@@ -7,6 +7,7 @@ import {
   PanResponder,
   GestureResponderEvent,
   PanResponderGestureState,
+  useWindowDimensions,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius } from '@/constants/theme';
@@ -50,6 +51,10 @@ export function EffectsShutter({
   side = 'right',
 }: Props) {
   const { t } = useLanguage();
+  const { width: winW } = useWindowDimensions();
+  // Явная ширина карточек: left/right-растяжка на этом устройстве ненадёжна
+  // (absolute без width на Android рушится в нулевую ширину).
+  const cardW = Math.max(240, winW - 86 - spacing.sm);
   const [open, setOpen] = useState(false);
   const [activeEffect, setActiveEffect] = useState<string | null>(null);
   const [paramValues, setParamValues] = useState<Record<string, Record<string, number>>>({});
@@ -183,7 +188,7 @@ export function EffectsShutter({
 
       {/* Карточка пресетов / QR / импорт-экспорт */}
       {open && showMore ? (
-        <View style={[styles.moreCard, isRight ? { right: 86, left: spacing.sm } : { left: 86, right: spacing.sm }]}>
+        <View style={[styles.moreCard, { width: cardW }, isRight ? { right: 86 } : { left: 86 }]}>
           <PresetManager
             presets={presets}
             hasRegions={hasRegions}
@@ -200,7 +205,7 @@ export function EffectsShutter({
 
       {/* Карточка параметров эффекта */}
       {open && activeConfig && !showMore ? (
-        <View style={[styles.paramsCard, isRight ? { right: 86, left: spacing.sm } : { left: 86, right: spacing.sm }]}>
+        <View style={[styles.paramsCard, { width: cardW }, isRight ? { right: 86 } : { left: 86 }]}>
           <View style={styles.paramsHeader}>
             <MaterialIcons name={activeConfig.icon} size={18} color={colors.accentPrimary} />
             <Text style={styles.paramsTitle} numberOfLines={1}>
@@ -334,8 +339,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
-    left: 0,
-    right: 0,
+    width: '100%',
     backgroundColor: 'rgba(0,0,0,0.35)',
     zIndex: 61,
   },
