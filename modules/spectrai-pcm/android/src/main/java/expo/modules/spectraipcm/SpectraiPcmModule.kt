@@ -128,7 +128,7 @@ class SpectraiPcmModule : Module() {
       try {
         extractor.setDataSource(uri)
       } catch (_: Exception) {
-        extractor.setDataSource(ctx, android.net.Uri.parse(uri))
+        extractor.setDataSource(ctx, android.net.Uri.parse(uri), null)
       }
       var trackIdx = -1
       var fmt: MediaFormat? = null
