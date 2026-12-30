@@ -4,6 +4,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { AILearningState, NoiseProfile } from '@/services/aiProcessor';
 import { useLanguage } from '@/hooks/useLanguage';
+import { DragSlider } from '@/components/common/DragSlider';
 
 interface Props {
   aiState: AILearningState | null;
@@ -177,11 +178,6 @@ function SliderControl({
   color: string;
   icon: keyof typeof MaterialIcons.glyphMap;
 }) {
-  const steps = [0.2, 0.35, 0.5, 0.65, 0.8, 0.95];
-  const currentIndex = steps.reduce((closest, step, idx) =>
-    Math.abs(step - value) < Math.abs(steps[closest] - value) ? idx : closest, 0
-  );
-
   return (
     <View style={styles.sliderControl}>
       <View style={styles.sliderHeader}>
@@ -189,19 +185,12 @@ function SliderControl({
         <Text style={styles.sliderLabel}>{label}</Text>
         <Text style={[styles.sliderValue, { color }]}>{(value * 100).toFixed(0)}%</Text>
       </View>
-      <View style={styles.sliderSteps}>
-        {steps.map((step, idx) => (
-          <Pressable
-            key={step}
-            style={[
-              styles.sliderStep,
-              idx <= currentIndex && { backgroundColor: color },
-            ]}
-            onPress={() => onChange(step)}
-            hitSlop={6}
-          />
-        ))}
-      </View>
+      <DragSlider
+        value={Math.round(value * 100)}
+        min={10}
+        max={100}
+        onChange={(v) => onChange(v / 100)}
+      />
     </View>
   );
 }
@@ -292,8 +281,6 @@ const styles = StyleSheet.create({
   sliderHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2 },
   sliderLabel: { color: colors.textSecondary, fontSize: 12, fontWeight: '500', flex: 1 },
   sliderValue: { fontSize: 12, fontWeight: '700', fontFamily: 'monospace' },
-  sliderSteps: { flexDirection: 'row', gap: 4, height: 20, alignItems: 'center' },
-  sliderStep: { flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.surfaceElevated },
   profilesSection: { gap: spacing.sm },
   profilesHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   profilesTitle: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },

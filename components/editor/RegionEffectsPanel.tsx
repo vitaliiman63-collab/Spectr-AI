@@ -6,6 +6,7 @@ import { colors, spacing, borderRadius } from '@/constants/theme';
 import { SelectionRegion, RegionEffectChain, ChainPreset, ChainCategory, MAX_CHAIN_LENGTH, BUILTIN_CHAIN_TEMPLATES, BuiltinChainTemplate } from '@/hooks/useTimeline';
 import { useChainTemplates } from '@/hooks/useChainTemplates';
 import { useLanguage } from '@/hooks/useLanguage';
+import { DragSlider } from '@/components/common/DragSlider';
 
 export const REGION_EFFECTS_LIST: { id: string; icon: keyof typeof MaterialIcons.glyphMap; labelKey: string }[] = [
   { id: 'denoise', icon: 'auto-fix-high', labelKey: 'effects.denoiseEffect' },
@@ -776,10 +777,6 @@ function ChainEditor({
             {chain.effects.map((effect, idx) => {
               const meta = REGION_EFFECTS_LIST.find((e) => e.id === effect.effectId);
               if (!meta) return null;
-              const closestIdx = INTENSITY_STEPS.reduce(
-                (b, s, i) => (Math.abs(s - effect.intensity) < Math.abs(INTENSITY_STEPS[b] - effect.intensity) ? i : b),
-                0
-              );
               return (
                 <View key={effect.id} style={styles.chainRow}>
                   <View style={styles.chainOrderBadge}>
@@ -816,19 +813,12 @@ function ChainEditor({
                     <Text style={styles.chainEffectName} numberOfLines={1}>
                       {t(meta.labelKey)}
                     </Text>
-                    <View style={styles.miniSlider}>
-                      {INTENSITY_STEPS.map((step, sIdx) => (
-                        <Pressable
-                          key={sIdx}
-                          style={[
-                            styles.miniStep,
-                            sIdx <= closestIdx && styles.miniStepActive,
-                          ]}
-                          onPress={() => onUpdateIntensity(regionId, effect.id, step)}
-                          hitSlop={4}
-                        />
-                      ))}
-                    </View>
+                    <DragSlider
+                      value={Math.round(effect.intensity * 100)}
+                      min={10}
+                      max={100}
+                      onChange={(v) => onUpdateIntensity(regionId, effect.id, v / 100)}
+                    />
                   </View>
                   <Text style={styles.intensityValue}>{Math.round(effect.intensity * 100)}%</Text>
                   <Pressable
@@ -1356,9 +1346,6 @@ const styles = StyleSheet.create({
   arrowBtnDisabled: { opacity: 0.3 },
   chainEffectInfo: { flex: 1, gap: 4 },
   chainEffectName: { color: colors.textPrimary, fontSize: 11, fontWeight: '600' },
-  miniSlider: { flexDirection: 'row', gap: 2, height: 6 },
-  miniStep: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.surface },
-  miniStepActive: { backgroundColor: colors.accentPrimary },
   intensityValue: {
     color: colors.accentPrimary,
     fontSize: 10,

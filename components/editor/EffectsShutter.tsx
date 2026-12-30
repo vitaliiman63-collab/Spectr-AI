@@ -16,6 +16,7 @@ import { PresetManager } from './PresetManager';
 import { diagLog } from '@/services/diagnostics';
 import { SelectionPreset } from '@/hooks/useTimeline';
 import { EFFECTS, EffectConfig } from './EffectsRack';
+import { DragSlider } from '@/components/common/DragSlider';
 
 interface Props {
   onApplyEffect: (effectId: string, params: Record<string, number>) => void;
@@ -32,58 +33,6 @@ interface Props {
   onPreview?: (effectId: string, params: Record<string, number>, scope: 'selection' | 'full') => void;
   isPreviewingId?: string | null;
   side?: 'right' | 'left';
-}
-
-// Плавный слайдер параметра: тап/перетаскивание по траку.
-// Ступенчатые полоски остаются только у дискретных значений (<=3 шага, например тип фейда).
-function ParamSlider({ value, min, max, granularity, onChange }: {
-  value: number;
-  min: number;
-  max: number;
-  granularity: number;
-  onChange: (v: number) => void;
-}) {
-  const trackW = useRef(0);
-  const last = useRef(value);
-  const [w, setW] = useState(0);
-  const apply = (x: number) => {
-    const tw = trackW.current;
-    if (!tw) return;
-    const frac = Math.min(1, Math.max(0, x / tw));
-    let v = min + frac * (max - min);
-    v = Math.round(v / granularity) * granularity;
-    v = Math.min(max, Math.max(min, v));
-    if (v !== last.current) {
-      last.current = v;
-      onChange(v);
-    }
-  };
-  const pan = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onStartShouldSetPanResponderCapture: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: (e: GestureResponderEvent) => apply(e.nativeEvent.locationX),
-      onPanResponderMove: (e: GestureResponderEvent) => apply(e.nativeEvent.locationX),
-    })
-  ).current;
-  const frac = Math.min(1, Math.max(0, (value - min) / (max - min)));
-  const thumbLeft = w > 0 ? Math.min(w - 18, Math.max(0, frac * w - 9)) : -30;
-  return (
-    <View
-      style={styles.sliderWrap}
-      onLayout={(e) => {
-        const nw = e.nativeEvent.layout.width;
-        if (nw > 0 && nw !== w) setW(nw);
-        trackW.current = nw;
-      }}
-      {...pan.panHandlers}
-    >
-      <View style={styles.sliderTrack} />
-      <View style={[styles.sliderFill, w > 0 ? { width: frac * w } : null]} />
-      <View style={[styles.sliderThumb, { left: thumbLeft }]} />
-    </View>
-  );
 }
 
 export function EffectsShutter({
@@ -269,6 +218,13 @@ export function EffectsShutter({
           </View>
           {activeConfig.params.map((param) => {
             const currentValue = getParamValue(activeConfig.id, param.id, param.value);
+            const scale = param.steps.every((s) => Number.isInteger(s))
+              ? 1
+              : param.max <= 1
+              ? 100
+              : param.max <= 10
+              ? 10
+              : 20;
             const currentIndex = param.steps.reduce(
               (closest, step, idx) =>
                 Math.abs(step - currentValue) < Math.abs(param.steps[closest] - currentValue) ? idx : closest,
@@ -296,12 +252,11 @@ export function EffectsShutter({
                     ))}
                   </View>
                 ) : (
-                  <ParamSlider
-                    value={currentValue}
-                    min={param.min}
-                    max={param.max}
-                    granularity={param.steps.every((s) => Number.isInteger(s)) ? 1 : 0.05}
-                    onChange={(v) => setParamValue(activeConfig.id, param.id, v)}
+                  <DragSlider
+                    value={Math.round(currentValue * scale)}
+                    min={Math.round(param.min * scale)}
+                    max={Math.round(param.max * scale)}
+                    onChange={(v) => setParamValue(activeConfig.id, param.id, v / scale)}
                   />
                 )}
               </View>
@@ -479,32 +434,6 @@ const styles = StyleSheet.create({
   paramSteps: { flexDirection: 'row', gap: 3, height: 24, alignItems: 'center' },
   paramStep: { flex: 1, height: 14, borderRadius: 7, backgroundColor: colors.background },
   paramStepActive: { backgroundColor: colors.accentPrimary },
-  sliderWrap: {
-    height: 28,
-    justifyContent: 'center',
-    marginTop: 2,
-  },
-  sliderTrack: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.background,
-  },
-  sliderFill: {
-    position: 'absolute',
-    left: 0,
-    top: 11,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.accentPrimary,
-  },
-  sliderThumb: {
-    position: 'absolute',
-    top: 5,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: colors.textPrimary,
-  },
   paramValue: {
     color: colors.textPrimary,
     fontSize: 12,
