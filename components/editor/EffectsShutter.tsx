@@ -55,9 +55,10 @@ export function EffectsShutter({
   const { width: winW } = useWindowDimensions();
   // Явная ширина карточек: left/right-растяжка на этом устройстве ненадёжна
   // (absolute без width на Android рушится в нулевую ширину).
-  // 86 — до колонки эффектов, 60 — отступ дальнего края, чтобы тачи по ползункам
-  // не попадали в системную зону жеста «назад» (иначе система тянется к краю экрана).
-  const cardW = Math.max(240, winW - 86 - 60);
+  // 86 — до колонки эффектов; ширину вернули к изначальной почти на весь экран.
+  // Нюанс: тач у левого края трака теперь ближе к системной edge-зоне жеста «назад» —
+  // диагностика DragSlider (slider:grant / slider:TERMINATE) покажет, вернулся ли кейс.
+  const cardW = Math.max(240, winW - 86 - spacing.sm);
   const [open, setOpen] = useState(false);
   const [activeEffect, setActiveEffect] = useState<string | null>(null);
   const [paramValues, setParamValues] = useState<Record<string, Record<string, number>>>({});
@@ -279,7 +280,6 @@ export function EffectsShutter({
               />
               <Text
                 style={[styles.previewBtnText, isPreviewingId === activeConfig.id && { color: colors.background }]}
-                numberOfLines={2}
               >
                 {isPreviewingId === activeConfig.id
                   ? t('common.stop')
@@ -443,8 +443,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   paramHint: { color: colors.textMuted, fontSize: 11, lineHeight: 15 },
-  actionRow: { flexDirection: 'column', gap: 8, marginTop: 4 },
+  actionRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
   previewBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -457,6 +458,7 @@ const styles = StyleSheet.create({
   previewBtnText: { color: colors.accentPrimary, fontSize: 13, fontWeight: '600', flexShrink: 1, textAlign: 'center' },
   previewBtnActive: { backgroundColor: colors.accentPrimary, borderColor: colors.accentPrimary },
   applyBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
