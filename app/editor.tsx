@@ -9,7 +9,7 @@ import { useServerOptional } from '@/contexts/ServerContext';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { WaveformTimeline } from '@/components/editor/WaveformTimeline';
 import { getWaveLevels, saveWaveLevels } from '@/hooks/useAudioRecorder';
-import { applyGainWav, normalizeWav, reverseWav, fadeInOutWav, analyzeWavSpectrum, ensureWavUri } from '@/services/audio-tools';
+import { applyGainWav, normalizeWav, reverseWav, fadeInOutWav, changeSpeedWav, analyzeWavSpectrum, ensureWavUri } from '@/services/audio-tools';
 import { enhanceWavUri } from '@/services/audio-enhance';
 import { diagLog } from '@/services/diagnostics';
 import { AICleanPanel } from '@/components/editor/AICleanPanel';
@@ -76,7 +76,7 @@ export default function EditorScreen() {
     preset?: string;
   }>();
   const sessionTitle = params.title || 'Session_2026-05-28_01';
-  const sessionDuration = params.duration ? parseInt(params.duration, 10) : 120;
+  const [sessionDuration, setSessionDuration] = useState<number>(params.duration ? parseInt(params.duration, 10) : 120);
 
   // ===== Виртуальный монтаж (вырезание как в WavePad) =====
   const [cutRanges, setCutRanges] = useState<CutRange[]>([]);
@@ -407,7 +407,7 @@ export default function EditorScreen() {
       return;
     }
     // Реальные DSP-эффекты для WAV: каждый клик — новый проход по последнему результату.
-    if (effectId === 'amplify' || effectId === 'normalize' || effectId === 'reverse' || effectId === 'fade') {
+    if (effectId === 'amplify' || effectId === 'normalize' || effectId === 'reverse' || effectId === 'fade' || effectId === 'speed') {
       const src = activeAudioUri;
       if (!src) {
         showAlert(t('editor.fxNoFileTitle'), t('editor.fxNoFileMsg'));
@@ -422,10 +422,30 @@ export default function EditorScreen() {
             case 'normalize': res = await normalizeWav(srcWav, effectParams?.target ?? -1); break;
             case 'reverse': res = await reverseWav(srcWav); break;
             case 'fade': res = await fadeInOutWav(srcWav, effectParams?.duration ?? 500, effectParams?.type ?? 2); break;
+            case 'speed': res = await changeSpeedWav(srcWav, effectParams?.rate ?? 1); break;
             default: return;
           }
           setEnhancedUri(res.uri);
           await saveWaveLevels(res.uri, res.levels);
+          if (effectId === 'speed') {
+            const rate = Math.max(0.1, Math.min(8, effectParams?.rate ?? 1));
+            const oldDurMs = sessionDuration * 1000;
+            const mappedCuts: CutRange[] = cutRanges.map((c) => ({ startMs: c.startMs * rate, endMs: c.endMs * rate }));
+            const newTotalMs = Math.max(150, oldDurMs * rate - totalCutMs(mappedCuts));
+            const remapped = regions.map((r: { id?: string; startPercent: number; endPercent: number }) => ({
+              ...(r as Record<string, unknown>),
+              startTime: (r.startPercent * newTotalMs) / 1000,
+              endTime: (r.endPercent * newTotalMs) / 1000,
+              duration: ((r.endPercent - r.startPercent) * newTotalMs) / 1000,
+            }));
+            setCutRanges(mappedCuts);
+            timeline.restoreState({ regions: remapped as never, activeRegionId: timeline.activeRegionId });
+            setSessionDuration(Math.max(0.2, (oldDurMs * rate) / 1000));
+            setPlayheadTime(Math.max(0, Math.min(newTotalMs / 1000, (playheadTime ?? 0) * rate)));
+            diagLog('fx', `applied:speed rate:${rate.toFixed(2)} dur:${(oldDurMs / 1000).toFixed(1)}->${(newTotalMs / 1000).toFixed(1)}s`);
+            showAlert(t('editor.fxSpeedTitle'), t('editor.fxSpeedMsg', { rate: rate.toFixed(2), dur: (newTotalMs / 1000).toFixed(1) }));
+            return;
+          }
           diagLog('fx', `applied:${effectId} peak:${res.peakBefore.toFixed(2)}->${res.peakAfter.toFixed(2)} clip:${res.clippedPct.toFixed(1)}%`);
           showAlert(
             t('editor.fxDoneTitle'),

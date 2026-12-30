@@ -124,6 +124,27 @@ export async function fadeInOutWav(uri: string, durationMs: number, type: number
   return { uri: outUri, levels, gainDb: 0, clippedPct: 0, peakBefore: peak, peakAfter: peak, durationSec: len / sampleRate };
 }
 
+export async function changeSpeedWav(uri: string, rate: number): Promise<AudioToolResult> {
+  const { samples, sampleRate } = await readSamples(uri);
+  const r = Math.max(0.1, Math.min(8, rate));
+  const outLen = Math.max(1, Math.floor(samples.length / r));
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const pos = i * r;
+    const i0 = Math.floor(pos);
+    const frac = pos - i0;
+    const a = samples[Math.min(i0, samples.length - 1)];
+    const b = samples[Math.min(i0 + 1, samples.length - 1)];
+    out[i] = a + (b - a) * frac;
+  }
+  let peak = 0;
+  for (let i = 0; i < outLen; i++) { const a = Math.abs(out[i]); if (a > peak) peak = a; }
+  const levels = computeLevels(out, sampleRate);
+  const outUri = await writeSamples(out, sampleRate, 'spd');
+  diagLog('fx', `speed ${r.toFixed(2)}x len:${(samples.length / sampleRate).toFixed(1)}->${(outLen / sampleRate).toFixed(1)}s ${outUri.slice(-36)}`);
+  return { uri: outUri, levels, gainDb: 0, clippedPct: 0, peakBefore: peak, peakAfter: peak, durationSec: outLen / sampleRate };
+}
+
 const BAND_EDGES = [0, 250, 1000, 4000, 12000, 26000];
 
 export async function analyzeWavSpectrum(uri: string, cols = 72): Promise<SpectrumResult> {
