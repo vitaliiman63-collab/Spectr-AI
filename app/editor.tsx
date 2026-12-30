@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet, Modal } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet, Animated, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -208,6 +208,17 @@ export default function EditorScreen() {
   }, []);
   const [qrVisible, setQrVisible] = useState(false);
   const [aiModalVisible, setAiModalVisible] = useState(false);
+  const { width: winW, height: winH } = useWindowDimensions();
+  const aiAnim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (aiModalVisible) {
+      Animated.timing(aiAnim, { toValue: 1, duration: 180, useNativeDriver: true }).start();
+    } else {
+      aiAnim.setValue(0);
+    }
+  }, [aiModalVisible, aiAnim]);
+  const aiCardW = Math.min(360, winW - 48);
+  const aiCardH = winH - 214;
   const [playheadTime, setPlayheadTime] = useState<number | null>(null);
   const [eqVisible, setEqVisible] = useState(false);
   const [levelsVisible, setLevelsVisible] = useState(false);
@@ -927,7 +938,11 @@ export default function EditorScreen() {
   const handleAIProcess = async (profileId?: string) => {
     const src = enhancedUri ?? audioSourceUri;
     if (isProcessing) return;
-    if (!src) return;
+    if (!src) {
+      diagLog('ai', 'process:noFile');
+      showAlert(t('ai.noFileTitle'), t('ai.noFileMsg'));
+      return;
+    }
     setUndoStack((prev) => [...prev, 'ai_clean']);
     setRedoStack([]);
     const res = await processWav(src);
@@ -936,7 +951,7 @@ export default function EditorScreen() {
       await saveWaveLevels(res.uri, res.levels);
       showAlert(t('ai.doneTitle'), t('ai.doneMsg', { db: res.removedDb.toFixed(1) }));
     } else {
-      showAlert(t('ai.wavOnlyTitle'), t('ai.failedMsg'));
+      showAlert(t('ai.failedTitle'), t('ai.failedMsg'));
     }
   };
 
@@ -1407,38 +1422,35 @@ export default function EditorScreen() {
         </Pressable>
       </View>
 
-      <Modal
-        visible={aiModalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setAiModalVisible(false)}
-      >
-        <Pressable
-          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' }}
-          onPress={() => setAiModalVisible(false)}
-        >
-          <View
-            style={{
-              backgroundColor: colors.background,
-              borderTopLeftRadius: 16,
-              borderTopRightRadius: 16,
-              borderWidth: 1,
-              borderColor: colors.surfaceBorder,
-              paddingHorizontal: 12,
-              paddingTop: 10,
-              maxHeight: '80%',
-            }}
+      {aiModalVisible && (
+        <>
+          <Pressable style={styles.aiBackdrop} onPress={() => setAiModalVisible(false)} />
+          <Animated.View
+            style={[
+              styles.aiSideCard,
+              { width: aiCardW, height: aiCardH },
+              shutterSide === 'right' ? { right: 24 } : { left: 24 },
+              {
+                transform: [{
+                  translateX: aiAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [shutterSide === 'right' ? 60 : -60, 0],
+                  }),
+                }],
+                opacity: aiAnim,
+              },
+            ]}
           >
-            <View style={[styles.panelHeader, { marginBottom: 8, justifyContent: 'space-between' }]}>
+            <View style={styles.aiCardHeader}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <MaterialIcons name="psychology" size={14} color={colors.accentPrimary} />
+                <MaterialIcons name="psychology" size={16} color={colors.accentPrimary} />
                 <Text style={styles.panelHeaderText}>{t('editor.aiCleanTab')}</Text>
               </View>
               <Pressable onPress={() => setAiModalVisible(false)} hitSlop={8} accessibilityLabel={t('common.close')}>
-                <MaterialIcons name="close" size={18} color={colors.textMuted} />
+                <MaterialIcons name="close" size={20} color={colors.textMuted} />
               </Pressable>
             </View>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 12 }}>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 16 }}>
               <AICleanPanel
                 aiState={aiState}
                 isProcessing={isProcessing}
@@ -1449,9 +1461,9 @@ export default function EditorScreen() {
                 onToggleAuto={toggleAutoMode}
               />
             </ScrollView>
-          </View>
-        </Pressable>
-      </Modal>
+          </Animated.View>
+        </>
+      )}
 
       <QRSyncModal
         visible={qrVisible}
@@ -2102,6 +2114,20 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontSize: 10,
     fontWeight: '700',
+  },
+  aiBackdrop: {
+    position: 'absolute', left: 0, right: 0, top: 0, bottom: 0,
+    backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 65,
+  },
+  aiSideCard: {
+    position: 'absolute', zIndex: 70,
+    backgroundColor: colors.background, borderRadius: 16,
+    borderWidth: 1, borderColor: colors.surfaceBorder,
+    padding: 12,
+  },
+  aiCardHeader: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    marginBottom: 8,
   },
 });
 
