@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import { useServerOptional } from '@/contexts/ServerContext';
@@ -62,6 +62,8 @@ const virtualToRawMs = (cuts: CutRange[], vMs: number) => {
 const totalCutMs = (cuts: CutRange[]) => cuts.reduce((s, c) => s + (c.endMs - c.startMs), 0);
 
 export default function EditorScreen() {
+  // Жест «назад» от края экрана на редакторе не нужен: он конфликтует с тачами по волне и ползункам.
+  <Stack.Screen options={{ gestureEnabled: false }} />
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { showAlert } = useAlert();

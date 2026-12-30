@@ -55,7 +55,9 @@ export function EffectsShutter({
   const { width: winW } = useWindowDimensions();
   // Явная ширина карточек: left/right-растяжка на этом устройстве ненадёжна
   // (absolute без width на Android рушится в нулевую ширину).
-  const cardW = Math.max(240, winW - 86 - spacing.sm);
+  // 86 — до колонки эффектов, 60 — отступ дальнего края, чтобы тачи по ползункам
+  // не попадали в системную зону жеста «назад» (иначе система тянется к краю экрана).
+  const cardW = Math.max(240, winW - 86 - 60);
   const [open, setOpen] = useState(false);
   const [activeEffect, setActiveEffect] = useState<string | null>(null);
   const [paramValues, setParamValues] = useState<Record<string, Record<string, number>>>({});
