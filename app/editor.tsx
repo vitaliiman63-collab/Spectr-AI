@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet, Modal } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -207,6 +207,7 @@ export default function EditorScreen() {
       .catch(() => {});
   }, []);
   const [qrVisible, setQrVisible] = useState(false);
+  const [aiModalVisible, setAiModalVisible] = useState(false);
   const [playheadTime, setPlayheadTime] = useState<number | null>(null);
   const [eqVisible, setEqVisible] = useState(false);
   const [levelsVisible, setLevelsVisible] = useState(false);
@@ -1019,7 +1020,7 @@ export default function EditorScreen() {
             { key: 'edit', label: t('editor.wpEdit'), icon: 'edit' as const, onPress: () => switchTab('effects') },
             { key: 'levels', label: t('editor.wpLevels'), icon: 'tune' as const, onPress: () => setLevelsVisible(true) },
             { key: 'effects', label: t('editor.wpEffects'), icon: 'auto-awesome' as const, onPress: () => switchTab('effects') },
-            { key: 'tools', label: t('editor.wpTools'), icon: 'build' as const, onPress: () => switchTab('ai') },
+            { key: 'tools', label: t('editor.wpTools'), icon: 'build' as const, onPress: () => setAiModalVisible(true) },
           ].map((tab) => (
             <Pressable
               key={tab.key}
@@ -1106,13 +1107,14 @@ export default function EditorScreen() {
       {/* Top action bar - AI/Effects/Prev/Next */}
       <View style={styles.topActionsBar}>
         <Pressable
-          style={[styles.topActionBtn, activeTab === 'ai' && styles.topActionBtnActive]}
-          onPress={() => switchTab('ai')}
+          style={styles.topActionBtn}
+          onPress={() => {
+            diagLog('fx', 'editor:aiModal:open');
+            setAiModalVisible(true);
+          }}
         >
-          <MaterialIcons name="psychology" size={14} color={activeTab === 'ai' ? colors.background : colors.accentPrimary} />
-          <Text style={[styles.topActionText, activeTab === 'ai' && { color: colors.background }]}>
-            {t('editor.aiCleanShort')}
-          </Text>
+          <MaterialIcons name="psychology" size={14} color={colors.accentPrimary} />
+          <Text style={styles.topActionText}>{t('editor.aiCleanShort')}</Text>
         </Pressable>
         <Pressable
           style={[styles.topActionBtn, activeTab === 'effects' && styles.topActionBtnActive]}
@@ -1355,77 +1357,15 @@ export default function EditorScreen() {
             </Pressable>
           </View>
 
-          {activeTab === 'ai' ? (
-            <View style={styles.panelHeader}>
-              <MaterialIcons name="psychology" size={14} color={colors.accentPrimary} />
-              <Text style={styles.panelHeaderText}>{t('editor.aiCleanTab')}</Text>
-            </View>
-          ) : null}
-
-          {activeTab === 'ai' ? (
-            <AICleanPanel
-              aiState={aiState}
-              isProcessing={isProcessing}
-              processProgress={processProgress}
-              onProcess={handleAIProcess}
-              onRateSatisfaction={rateSatisfaction}
-              onUpdatePreference={updatePreference}
-              onToggleAuto={toggleAutoMode}
-            />
-          ) : null}
-              onApplyEffect={handleApplyEffect}
-              presets={presets}
-              hasRegions={regions.length > 0}
-              hasSelection={!!activeRegion}
-              onSavePreset={handleSavePreset}
-              onLoadPreset={handleLoadPreset}
-              onDeletePreset={handleDeletePreset}
-              onExportJson={handleExportPresets}
-              onImportJson={handleImportPresets}
-              onQRSync={() => setQrVisible(true)}
-              onWarnNoRegions={() => showAlert(t('editor.noRegionsTitle'), t('editor.noRegionsMsg'))}
-              onPreview={(effectId, _params, scope) => {
-                if (previewingId === effectId) {
-                  // Stop
-                  setPreviewingId(null);
-                  setIsPlaying(false);
-                  if (audioPlayer.isLoaded) audioPlayer.pause();
-                  showAlert(t('editor.previewStoppedTitle'), t('editor.previewStoppedMsg'));
-                } else {
-                  // Start
-                  setPreviewingId(effectId);
-                  const scopeLabel = scope === 'selection' ? t('editor.previewScopeSelection') : t('editor.previewScopeFull');
-                  // Seek to selection start if scope=selection
-                  if (scope === 'selection' && activeRegion) {
-                    setPlayheadTime(activeRegion.startTime);
-                    if (audioPlayer.isLoaded) audioPlayer.seek(Math.max(0, virtualToRawMs(cutRanges, activeRegion.startTime * 1000)));
-                  } else {
-                    setPlayheadTime(0);
-                    if (audioPlayer.isLoaded) audioPlayer.seek(0);
-                  }
-                  setIsPlaying(true);
-                  if (audioPlayer.isLoaded) audioPlayer.play();
-                  showAlert(
-                    t('editor.previewPlayingTitle'),
-                    t('editor.previewPlayingMsg', { scope: scopeLabel, name: effectId })
-                  );
-                }
-              }}
         </View>
       </ScrollView>
 
       <EffectsShutter
         onApplyEffect={handleApplyEffect}
-        presets={presets}
-        hasRegions={regions.length > 0}
-        hasSelection={!!activeRegion}
-        onSavePreset={handleSavePreset}
-        onLoadPreset={handleLoadPreset}
-        onDeletePreset={handleDeletePreset}
-        onExportJson={handleExportPresets}
-        onImportJson={handleImportPresets}
-        onQRSync={() => setQrVisible(true)}
-        onWarnNoRegions={() => showAlert(t('editor.noRegionsTitle'), t('editor.noRegionsMsg'))}
+        onOpenAI={() => {
+          diagLog('fx', 'editor:aiModal:open:shutter');
+          setAiModalVisible(true);
+        }}
         onPreview={(effectId, _params, scope) => {
           if (previewingId === effectId) {
             setPreviewingId(null);
@@ -1466,6 +1406,52 @@ export default function EditorScreen() {
           <Text style={styles.bottomExportText}>{t('editor.export')}</Text>
         </Pressable>
       </View>
+
+      <Modal
+        visible={aiModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setAiModalVisible(false)}
+      >
+        <Pressable
+          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' }}
+          onPress={() => setAiModalVisible(false)}
+        >
+          <View
+            style={{
+              backgroundColor: colors.background,
+              borderTopLeftRadius: 16,
+              borderTopRightRadius: 16,
+              borderWidth: 1,
+              borderColor: colors.surfaceBorder,
+              paddingHorizontal: 12,
+              paddingTop: 10,
+              maxHeight: '80%',
+            }}
+          >
+            <View style={[styles.panelHeader, { marginBottom: 8, justifyContent: 'space-between' }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <MaterialIcons name="psychology" size={14} color={colors.accentPrimary} />
+                <Text style={styles.panelHeaderText}>{t('editor.aiCleanTab')}</Text>
+              </View>
+              <Pressable onPress={() => setAiModalVisible(false)} hitSlop={8} accessibilityLabel={t('common.close')}>
+                <MaterialIcons name="close" size={18} color={colors.textMuted} />
+              </Pressable>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + 12 }}>
+              <AICleanPanel
+                aiState={aiState}
+                isProcessing={isProcessing}
+                processProgress={processProgress}
+                onProcess={handleAIProcess}
+                onRateSatisfaction={rateSatisfaction}
+                onUpdatePreference={updatePreference}
+                onToggleAuto={toggleAutoMode}
+              />
+            </ScrollView>
+          </View>
+        </Pressable>
+      </Modal>
 
       <QRSyncModal
         visible={qrVisible}

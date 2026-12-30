@@ -12,24 +12,14 @@ import {
 import { MaterialIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { useLanguage } from '@/hooks/useLanguage';
-import { PresetManager } from './PresetManager';
 import { diagLog } from '@/services/diagnostics';
-import { SelectionPreset } from '@/hooks/useTimeline';
 import { EFFECTS, EffectConfig } from './EffectsRack';
 import { DragSlider } from '@/components/common/DragSlider';
 
 interface Props {
   onApplyEffect: (effectId: string, params: Record<string, number>) => void;
-  presets: SelectionPreset[];
-  hasRegions: boolean;
+  onOpenAI: () => void;
   hasSelection?: boolean;
-  onSavePreset: (name: string) => void;
-  onLoadPreset: (id: string) => void;
-  onDeletePreset: (id: string) => void;
-  onExportJson: () => void;
-  onImportJson: () => void;
-  onQRSync: () => void;
-  onWarnNoRegions: () => void;
   onPreview?: (effectId: string, params: Record<string, number>, scope: 'selection' | 'full') => void;
   isPreviewingId?: string | null;
   side?: 'right' | 'left';
@@ -37,16 +27,8 @@ interface Props {
 
 export function EffectsShutter({
   onApplyEffect,
-  presets,
-  hasRegions,
+  onOpenAI,
   hasSelection = false,
-  onSavePreset,
-  onLoadPreset,
-  onDeletePreset,
-  onExportJson,
-  onImportJson,
-  onQRSync,
-  onWarnNoRegions,
   onPreview,
   isPreviewingId,
   side = 'right',
@@ -61,7 +43,6 @@ export function EffectsShutter({
   const [open, setOpen] = useState(false);
   const [activeEffect, setActiveEffect] = useState<string | null>(null);
   const [paramValues, setParamValues] = useState<Record<string, Record<string, number>>>({});
-  const [showMore, setShowMore] = useState(false);
   const isRight = side === 'right';
   const openRef = useRef(open);
   useEffect(() => {
@@ -71,7 +52,6 @@ export function EffectsShutter({
   const closeAll = () => {
     setOpen(false);
     setActiveEffect(null);
-    setShowMore(false);
   };
 
   // Полоска у края экрана: тап/свайп к центру — открыть, к краю — задвинуть.
@@ -127,7 +107,6 @@ export function EffectsShutter({
   // Закрытие карточки: крестик на карточке, язычок, тап по фону.
   const onEffectPress = (effect: EffectConfig) => {
     diagLog('fx', `shutter:effect:${effect.id}`);
-    setShowMore(false);
     setActiveEffect(effect.id);
   };
 
@@ -189,25 +168,8 @@ export function EffectsShutter({
         </Pressable>
       </View>
 
-      {/* Карточка пресетов / QR / импорт-экспорт */}
-      {open && showMore ? (
-        <View style={[styles.moreCard, { width: cardW }, isRight ? { right: 86 } : { left: 86 }]}>
-          <PresetManager
-            presets={presets}
-            hasRegions={hasRegions}
-            onSave={onSavePreset}
-            onLoad={onLoadPreset}
-            onDelete={onDeletePreset}
-            onExportJson={onExportJson}
-            onImportJson={onImportJson}
-            onQRSync={onQRSync}
-            onWarnNoRegions={onWarnNoRegions}
-          />
-        </View>
-      ) : null}
-
       {/* Карточка параметров эффекта */}
-      {open && activeConfig && !showMore ? (
+      {open && activeConfig ? (
         <View style={[styles.paramsCard, { width: cardW }, isRight ? { right: 86 } : { left: 86 }]}>
           <View style={styles.paramsHeader}>
             <MaterialIcons name={activeConfig.icon} size={18} color={colors.accentPrimary} />
@@ -328,15 +290,15 @@ export function EffectsShutter({
           <Pressable
             style={styles.iconBtn}
             onPress={() => {
-              diagLog('fx', `shutter:more:${showMore ? 'off' : 'on'}`);
-              setShowMore((v) => !v);
-              setActiveEffect(null);
+              diagLog('fx', 'shutter:ai:open');
+              closeAll();
+              onOpenAI();
             }}
           >
             <MaterialIcons
-              name="bookmarks"
+              name="psychology"
               size={22}
-              color={showMore ? colors.accentPrimary : colors.textSecondary}
+              color={colors.accentPrimary}
             />
           </Pressable>
           <Pressable
