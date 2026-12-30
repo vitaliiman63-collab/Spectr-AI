@@ -195,6 +195,12 @@ function SliderControl({
   );
 }
 
+const PROFILE_NAME_KEYS: Record<string, string> = {
+  default_voice: 'ai.profileNameVoiceClean',
+  aggressive: 'ai.profileNameHeavyDenoise',
+  subtle: 'ai.profileNameGentleTouch',
+};
+
 function ProfileCard({
   profile,
   isSelected,
@@ -214,7 +220,9 @@ function ProfileCard({
       onPress={onSelect}
     >
       <View style={styles.profileTop}>
-        <Text style={styles.profileName}>{profile.name}</Text>
+        <Text style={styles.profileName}>
+          {PROFILE_NAME_KEYS[profile.id] ? t(PROFILE_NAME_KEYS[profile.id]) : profile.name}
+        </Text>
         {isSelected ? (
           <MaterialIcons name="check-circle" size={16} color={colors.accentPrimary} />
         ) : null}
