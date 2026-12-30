@@ -12,6 +12,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { useLanguage } from '@/hooks/useLanguage';
 import { PresetManager } from './PresetManager';
+import { diagLog } from '@/services/diagnostics';
 import { SelectionPreset } from '@/hooks/useTimeline';
 import { EFFECTS, EffectConfig } from './EffectsRack';
 
@@ -117,6 +118,7 @@ export function EffectsShutter({
   // Тап по иконке эффекта ВСЕГДА открывает карточку (без тогла) — предсказуемо для пользователя.
   // Закрытие карточки: крестик на карточке, язычок, тап по фону.
   const onEffectPress = (effect: EffectConfig) => {
+    diagLog('fx', `shutter:effect:${effect.id}`);
     setShowMore(false);
     setActiveEffect(effect.id);
   };
@@ -139,7 +141,7 @@ export function EffectsShutter({
   return (
     <View
       pointerEvents="box-none"
-      style={styles.overlay}
+      style={[styles.overlay, isRight ? { right: 0 } : { left: 0 }]}
     >
       {/* Полоска свайпа у края — тонкая, работает всегда */}
       <View
@@ -149,7 +151,14 @@ export function EffectsShutter({
 
       {/* Затемнение фона: тап мимо шторки закрывает её */}
       {open ? (
-        <Pressable style={styles.backdrop} onPress={closeAll} accessibilityLabel={t('common.close')} />
+        <Pressable
+          style={styles.backdrop}
+          onPress={() => {
+            diagLog('fx', 'shutter:backdrop');
+            closeAll();
+          }}
+          accessibilityLabel={t('common.close')}
+        />
       ) : null}
 
       {/* Язычок — всегда виден; открытая шторка: тап задвигает */}
@@ -157,6 +166,7 @@ export function EffectsShutter({
         <Pressable
           style={[styles.tab, isRight ? styles.tabRight : styles.tabLeft]}
           onPress={() => {
+            diagLog('fx', `shutter:tab:${open ? 'close' : 'open'}`);
             if (open) closeAll();
             else setOpen(true);
           }}
@@ -280,6 +290,7 @@ export function EffectsShutter({
           <Pressable
             style={styles.iconBtn}
             onPress={() => {
+              diagLog('fx', `shutter:more:${showMore ? 'off' : 'on'}`);
               setShowMore((v) => !v);
               setActiveEffect(null);
             }}
@@ -290,7 +301,13 @@ export function EffectsShutter({
               color={showMore ? colors.accentPrimary : colors.textSecondary}
             />
           </Pressable>
-          <Pressable style={styles.iconBtn} onPress={closeAll}>
+          <Pressable
+            style={styles.iconBtn}
+            onPress={() => {
+              diagLog('fx', 'shutter:closeBtn');
+              closeAll();
+            }}
+          >
             <MaterialIcons name="close" size={22} color={colors.textMuted} />
           </Pressable>
         </View>
@@ -304,8 +321,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
-    left: 0,
-    right: 0,
     zIndex: 60,
   },
   edgeStrip: {
