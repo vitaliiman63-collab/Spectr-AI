@@ -131,12 +131,12 @@ export function EffectsShutter({
     setActiveEffect(effect.id);
   };
 
-  const formatParamValue = (val: number, unit: string, paramId: string) => {
+  const formatParamValue = (val: number, unit: string, paramId: string, decimals: number) => {
     if (paramId === 'type') {
       const types = [t('effects.fadeIn'), t('effects.fadeOut'), t('effects.fadeBoth')];
       return types[Math.round(val)] || types[0];
     }
-    const formatted = val % 1 !== 0 ? val.toFixed(2) : val.toString();
+    const formatted = decimals > 0 ? val.toFixed(decimals) : String(Math.round(val));
     return unit ? `${formatted} ${unit}` : formatted;
   };
 
@@ -220,18 +220,17 @@ export function EffectsShutter({
           </View>
           {activeConfig.params.map((param) => {
             const currentValue = getParamValue(activeConfig.id, param.id, param.value);
-            const scale = param.steps.every((s) => Number.isInteger(s))
-              ? 1
-              : param.max <= 1
-              ? 100
-              : param.max <= 10
-              ? 10
-              : 20;
-            const currentIndex = param.steps.reduce(
-              (closest, step, idx) =>
-                Math.abs(step - currentValue) < Math.abs(param.steps[closest] - currentValue) ? idx : closest,
-              0
-            );
+            const decimals = param.scale === 'log2'
+              ? 2
+              : param.step && param.step < 1
+              ? (param.step < 0.1 ? 2 : 1)
+              : 0;
+            const isLog = param.scale === 'log2';
+            const step = isLog ? (param.step ?? 0.05) : (param.step ?? (param.max - param.min) / 100);
+            const sliderScale = 1 / step;
+            const sliderMin = Math.round((isLog ? Math.log2(param.min) : param.min) * sliderScale);
+            const sliderMax = Math.round((isLog ? Math.log2(param.max) : param.max) * sliderScale);
+            const sliderValue = Math.round((isLog ? Math.log2(currentValue) : currentValue) * sliderScale);
             return (
               <View key={param.id} style={styles.paramColumn}>
                 <View style={styles.paramHead}>
@@ -239,7 +238,7 @@ export function EffectsShutter({
                     {t(param.labelKey)}
                   </Text>
                   <Text style={styles.paramValue} numberOfLines={1}>
-                    {formatParamValue(currentValue, param.unit, param.id)}
+                    {formatParamValue(currentValue, param.unit, param.id, decimals)}
                   </Text>
                 </View>
                 {param.steps.length <= 3 ? (
@@ -255,10 +254,14 @@ export function EffectsShutter({
                   </View>
                 ) : (
                   <DragSlider
-                    value={Math.round(currentValue * scale)}
-                    min={Math.round(param.min * scale)}
-                    max={Math.round(param.max * scale)}
-                    onChange={(v) => setParamValue(activeConfig.id, param.id, v / scale)}
+                    value={sliderValue}
+                    min={sliderMin}
+                    max={sliderMax}
+                    onChange={(v) => {
+                      const raw = v / sliderScale;
+                      const out = isLog ? Math.pow(2, raw) : raw;
+                      setParamValue(activeConfig.id, param.id, out);
+                    }}
                   />
                 )}
               </View>

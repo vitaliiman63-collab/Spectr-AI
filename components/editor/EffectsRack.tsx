@@ -17,6 +17,8 @@ export interface EffectParam {
   max: number;
   unit: string;
   steps: number[];
+  step?: number;
+  scale?: 'log2';
 }
 
 export interface EffectConfig {
@@ -30,55 +32,55 @@ export interface EffectConfig {
 
 export const EFFECTS: EffectConfig[] = [
   { id: 'reverb', icon: 'surround-sound', category: 'creative', params: [
-    { id: 'room', labelKey: 'effects.paramRoom', value: 0.4, min: 0, max: 1, unit: '', steps: [0.1, 0.25, 0.4, 0.6, 0.8, 1.0] },
-    { id: 'decay', labelKey: 'effects.paramDecay', value: 2.5, min: 0.1, max: 10, unit: 's', steps: [0.5, 1.5, 2.5, 4.0, 6.0, 10.0] },
-    { id: 'wet', labelKey: 'effects.paramWet', value: 0.3, min: 0, max: 1, unit: '', steps: [0.0, 0.15, 0.3, 0.5, 0.7, 1.0] },
-    { id: 'damping', labelKey: 'effects.paramDamping', value: 0.5, min: 0, max: 1, unit: '', steps: [0.1, 0.3, 0.5, 0.7, 0.9, 1.0] },
+    { id: 'room', labelKey: 'effects.paramRoom', value: 0.4, min: 0, max: 1, unit: '', step: 0.01, steps: [0.1, 0.25, 0.4, 0.6, 0.8, 1.0] },
+    { id: 'decay', labelKey: 'effects.paramDecay', value: 2.5, min: 0.1, max: 10, unit: 's', step: 0.1, steps: [0.5, 1.5, 2.5, 4.0, 6.0, 10.0] },
+    { id: 'wet', labelKey: 'effects.paramWet', value: 0.3, min: 0, max: 1, unit: '', step: 0.01, steps: [0.0, 0.15, 0.3, 0.5, 0.7, 1.0] },
+    { id: 'damping', labelKey: 'effects.paramDamping', value: 0.5, min: 0, max: 1, unit: '', step: 0.01, steps: [0.1, 0.3, 0.5, 0.7, 0.9, 1.0] },
   ]},
   { id: 'eq', icon: 'equalizer', category: 'utility', params: [
-    { id: 'low', labelKey: 'effects.paramLow', value: 0, min: -12, max: 12, unit: 'dB', steps: [-12, -6, 0, 6, 12] },
-    { id: 'mid', labelKey: 'effects.paramMid', value: 0, min: -12, max: 12, unit: 'dB', steps: [-12, -6, 0, 6, 12] },
-    { id: 'high', labelKey: 'effects.paramHigh', value: 0, min: -12, max: 12, unit: 'dB', steps: [-12, -6, 0, 6, 12] },
-    { id: 'presence', labelKey: 'effects.paramPresence', value: 0, min: -12, max: 12, unit: 'dB', steps: [-12, -6, 0, 6, 12] },
+    { id: 'low', labelKey: 'effects.paramLow', value: 0, min: -12, max: 12, unit: 'dB', step: 0.5, steps: [-12, -6, 0, 6, 12] },
+    { id: 'mid', labelKey: 'effects.paramMid', value: 0, min: -12, max: 12, unit: 'dB', step: 0.5, steps: [-12, -6, 0, 6, 12] },
+    { id: 'high', labelKey: 'effects.paramHigh', value: 0, min: -12, max: 12, unit: 'dB', step: 0.5, steps: [-12, -6, 0, 6, 12] },
+    { id: 'presence', labelKey: 'effects.paramPresence', value: 0, min: -12, max: 12, unit: 'dB', step: 0.5, steps: [-12, -6, 0, 6, 12] },
   ]},
   { id: 'compressor', icon: 'compress', category: 'utility', params: [
-    { id: 'threshold', labelKey: 'effects.paramThreshold', value: -20, min: -60, max: 0, unit: 'dB', steps: [-60, -40, -20, -10, -5, 0] },
-    { id: 'ratio', labelKey: 'effects.paramRatio', value: 4, min: 1, max: 20, unit: ':1', steps: [1, 2, 4, 8, 12, 20] },
-    { id: 'attack', labelKey: 'effects.paramAttack', value: 10, min: 0.1, max: 100, unit: 'ms', steps: [0.1, 5, 10, 25, 50, 100] },
-    { id: 'release', labelKey: 'effects.paramRelease', value: 100, min: 10, max: 1000, unit: 'ms', steps: [10, 50, 100, 250, 500, 1000] },
+    { id: 'threshold', labelKey: 'effects.paramThreshold', value: -20, min: -60, max: 0, unit: 'dB', step: 0.5, steps: [-60, -40, -20, -10, -5, 0] },
+    { id: 'ratio', labelKey: 'effects.paramRatio', value: 4, min: 1, max: 20, unit: ':1', step: 0.5, steps: [1, 2, 4, 8, 12, 20] },
+    { id: 'attack', labelKey: 'effects.paramAttack', value: 10, min: 0.1, max: 100, unit: 'ms', step: 0.5, steps: [0.1, 5, 10, 25, 50, 100] },
+    { id: 'release', labelKey: 'effects.paramRelease', value: 100, min: 10, max: 1000, unit: 'ms', step: 5, steps: [10, 50, 100, 250, 500, 1000] },
   ]},
   { id: 'gate', icon: 'door-front', category: 'clean', params: [
-    { id: 'threshold', labelKey: 'effects.paramThreshold', value: -40, min: -80, max: 0, unit: 'dB', steps: [-80, -60, -40, -20, -10, 0] },
-    { id: 'attack', labelKey: 'effects.paramAttack', value: 1, min: 0.1, max: 50, unit: 'ms', steps: [0.1, 1, 5, 10, 25, 50] },
-    { id: 'hold', labelKey: 'effects.paramHold', value: 50, min: 1, max: 500, unit: 'ms', steps: [1, 10, 50, 100, 250, 500] },
-    { id: 'release', labelKey: 'effects.paramRelease', value: 100, min: 5, max: 1000, unit: 'ms', steps: [5, 25, 100, 250, 500, 1000] },
+    { id: 'threshold', labelKey: 'effects.paramThreshold', value: -40, min: -80, max: 0, unit: 'dB', step: 0.5, steps: [-80, -60, -40, -20, -10, 0] },
+    { id: 'attack', labelKey: 'effects.paramAttack', value: 1, min: 0.1, max: 50, unit: 'ms', step: 0.5, steps: [0.1, 1, 5, 10, 25, 50] },
+    { id: 'hold', labelKey: 'effects.paramHold', value: 50, min: 1, max: 500, unit: 'ms', step: 1, steps: [1, 10, 50, 100, 250, 500] },
+    { id: 'release', labelKey: 'effects.paramRelease', value: 100, min: 5, max: 1000, unit: 'ms', step: 5, steps: [5, 25, 100, 250, 500, 1000] },
   ]},
   { id: 'pitch', icon: 'trending-up', category: 'creative', params: [
-    { id: 'semitones', labelKey: 'effects.paramSemitones', value: 0, min: -12, max: 12, unit: 'st', steps: [-12, -7, -3, 0, 3, 7] },
-    { id: 'fine', labelKey: 'effects.paramFine', value: 0, min: -100, max: 100, unit: 'cent', steps: [-100, -50, 0, 50, 100] },
+    { id: 'semitones', labelKey: 'effects.paramSemitones', value: 0, min: -12, max: 12, unit: 'st', step: 0.5, steps: [-12, -7, -3, 0, 3, 7] },
+    { id: 'fine', labelKey: 'effects.paramFine', value: 0, min: -100, max: 100, unit: 'cent', step: 1, steps: [-100, -50, 0, 50, 100] },
   ]},
   { id: 'normalize', icon: 'signal-cellular-alt', category: 'utility', params: [
-    { id: 'target', labelKey: 'effects.paramTarget', value: -1, min: -12, max: 0, unit: 'dB', steps: [-12, -6, -3, -1, -0.5, 0] },
+    { id: 'target', labelKey: 'effects.paramTarget', value: -1, min: -12, max: 0, unit: 'dB', step: 0.5, steps: [-12, -6, -3, -1, -0.5, 0] },
   ]},
   // Quick actions with controls
   { id: 'cut', icon: 'content-cut', category: 'utility', isQuickAction: true, hintKey: 'effects.hintJoin', params: [
-    { id: 'fade', labelKey: 'effects.paramCrossfade', value: 5, min: 0, max: 100, unit: 'ms', steps: [0, 10, 25, 50, 75, 100] },
+    { id: 'fade', labelKey: 'effects.paramCrossfade', value: 5, min: 0, max: 100, unit: 'ms', step: 1, steps: [0, 10, 25, 50, 75, 100] },
   ]},
   { id: 'amplify', icon: 'volume-up', category: 'utility', isQuickAction: true, params: [
-    { id: 'gain', labelKey: 'effects.paramGain', value: 0, min: -24, max: 24, unit: 'dB', steps: [-24, -12, -6, 0, 6, 12, 24] },
+    { id: 'gain', labelKey: 'effects.paramGain', value: 0, min: -24, max: 24, unit: 'dB', step: 0.5, steps: [-24, -12, -6, 0, 6, 12, 24] },
   ]},
   { id: 'reverse', icon: 'flip', category: 'creative', isQuickAction: true, params: [
-    { id: 'crossfade', labelKey: 'effects.paramCrossfade', value: 5, min: 0, max: 200, unit: 'ms', steps: [0, 25, 50, 100, 150, 200] },
+    { id: 'crossfade', labelKey: 'effects.paramCrossfade', value: 5, min: 0, max: 200, unit: 'ms', step: 1, steps: [0, 25, 50, 100, 150, 200] },
   ]},
   { id: 'speed', icon: 'speed', category: 'creative', isQuickAction: true, params: [
-    { id: 'rate', labelKey: 'effects.paramRate', value: 1, min: 0.25, max: 4, unit: 'x', steps: [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 4.0] },
+    { id: 'rate', labelKey: 'effects.paramRate', value: 1, min: 0.25, max: 4, unit: 'x', step: 0.05, scale: 'log2', steps: [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 4.0] },
   ]},
   { id: 'fade', icon: 'graphic-eq', category: 'clean', isQuickAction: true, params: [
-    { id: 'duration', labelKey: 'effects.paramFadeMs', value: 500, min: 0, max: 5000, unit: 'ms', steps: [0, 100, 500, 1000, 2000, 5000] },
-    { id: 'type', labelKey: 'effects.paramFadeType', value: 2, min: 0, max: 2, unit: '', steps: [0, 1, 2] },
+    { id: 'duration', labelKey: 'effects.paramFadeMs', value: 500, min: 0, max: 5000, unit: 'ms', step: 10, steps: [0, 100, 500, 1000, 2000, 5000] },
+    { id: 'type', labelKey: 'effects.paramFadeType', value: 2, min: 0, max: 2, unit: '', step: 1, steps: [0, 1, 2] },
   ]},
   { id: 'trim', icon: 'crop', category: 'clean', isQuickAction: true, params: [
-    { id: 'threshold', labelKey: 'effects.paramSilenceThreshold', value: -40, min: -60, max: -10, unit: 'dB', steps: [-60, -50, -40, -30, -20, -10] },
+    { id: 'threshold', labelKey: 'effects.paramSilenceThreshold', value: -40, min: -60, max: -10, unit: 'dB', step: 0.5, steps: [-60, -50, -40, -30, -20, -10] },
   ]},
 ];
 
