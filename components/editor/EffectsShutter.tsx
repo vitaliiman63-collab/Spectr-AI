@@ -34,6 +34,58 @@ interface Props {
   side?: 'right' | 'left';
 }
 
+// Плавный слайдер параметра: тап/перетаскивание по траку.
+// Ступенчатые полоски остаются только у дискретных значений (<=3 шага, например тип фейда).
+function ParamSlider({ value, min, max, granularity, onChange }: {
+  value: number;
+  min: number;
+  max: number;
+  granularity: number;
+  onChange: (v: number) => void;
+}) {
+  const trackW = useRef(0);
+  const last = useRef(value);
+  const [w, setW] = useState(0);
+  const apply = (x: number) => {
+    const tw = trackW.current;
+    if (!tw) return;
+    const frac = Math.min(1, Math.max(0, x / tw));
+    let v = min + frac * (max - min);
+    v = Math.round(v / granularity) * granularity;
+    v = Math.min(max, Math.max(min, v));
+    if (v !== last.current) {
+      last.current = v;
+      onChange(v);
+    }
+  };
+  const pan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onStartShouldSetPanResponderCapture: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: (e: GestureResponderEvent) => apply(e.nativeEvent.locationX),
+      onPanResponderMove: (e: GestureResponderEvent) => apply(e.nativeEvent.locationX),
+    })
+  ).current;
+  const frac = Math.min(1, Math.max(0, (value - min) / (max - min)));
+  const thumbLeft = w > 0 ? Math.min(w - 18, Math.max(0, frac * w - 9)) : -30;
+  return (
+    <View
+      style={styles.sliderWrap}
+      onLayout={(e) => {
+        const nw = e.nativeEvent.layout.width;
+        if (nw > 0 && nw !== w) setW(nw);
+        trackW.current = nw;
+      }}
+      {...pan.panHandlers}
+    >
+      <View style={styles.sliderTrack} />
+      <View style={[styles.sliderFill, w > 0 ? { width: frac * w } : null]} />
+      <View style={[styles.sliderThumb, { left: thumbLeft }]} />
+    </View>
+  );
+}
+
 export function EffectsShutter({
   onApplyEffect,
   presets,
@@ -232,16 +284,26 @@ export function EffectsShutter({
                     {formatParamValue(currentValue, param.unit, param.id)}
                   </Text>
                 </View>
-                <View style={styles.paramSteps}>
-                  {param.steps.map((step, idx) => (
-                    <Pressable
-                      key={idx}
-                      style={[styles.paramStep, idx <= currentIndex && styles.paramStepActive]}
-                      onPress={() => setParamValue(activeConfig.id, param.id, step)}
-                      hitSlop={5}
-                    />
-                  ))}
-                </View>
+                {param.steps.length <= 3 ? (
+                  <View style={styles.paramSteps}>
+                    {param.steps.map((step, idx) => (
+                      <Pressable
+                        key={idx}
+                        style={[styles.paramStep, idx <= currentIndex && styles.paramStepActive]}
+                        onPress={() => setParamValue(activeConfig.id, param.id, step)}
+                        hitSlop={5}
+                      />
+                    ))}
+                  </View>
+                ) : (
+                  <ParamSlider
+                    value={currentValue}
+                    min={param.min}
+                    max={param.max}
+                    granularity={param.steps.every((s) => Number.isInteger(s)) ? 1 : 0.05}
+                    onChange={(v) => setParamValue(activeConfig.id, param.id, v)}
+                  />
+                )}
               </View>
             );
           })}
@@ -260,7 +322,7 @@ export function EffectsShutter({
               />
               <Text
                 style={[styles.previewBtnText, isPreviewingId === activeConfig.id && { color: colors.background }]}
-                numberOfLines={1}
+                numberOfLines={2}
               >
                 {isPreviewingId === activeConfig.id
                   ? t('common.stop')
@@ -417,6 +479,32 @@ const styles = StyleSheet.create({
   paramSteps: { flexDirection: 'row', gap: 3, height: 24, alignItems: 'center' },
   paramStep: { flex: 1, height: 14, borderRadius: 7, backgroundColor: colors.background },
   paramStepActive: { backgroundColor: colors.accentPrimary },
+  sliderWrap: {
+    height: 28,
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  sliderTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.background,
+  },
+  sliderFill: {
+    position: 'absolute',
+    left: 0,
+    top: 11,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.accentPrimary,
+  },
+  sliderThumb: {
+    position: 'absolute',
+    top: 5,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: colors.textPrimary,
+  },
   paramValue: {
     color: colors.textPrimary,
     fontSize: 12,
@@ -435,7 +523,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.surfaceBorder,
   },
-  previewBtnText: { color: colors.accentPrimary, fontSize: 13, fontWeight: '600' },
+  previewBtnText: { color: colors.accentPrimary, fontSize: 13, fontWeight: '600', flexShrink: 1, textAlign: 'center' },
   previewBtnActive: { backgroundColor: colors.accentPrimary, borderColor: colors.accentPrimary },
   applyBtn: {
     flexDirection: 'row',
