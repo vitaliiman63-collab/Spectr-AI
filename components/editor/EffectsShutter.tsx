@@ -54,6 +54,7 @@ export function EffectsShutter({
   const [activeEffect, setActiveEffect] = useState<string | null>(null);
   const [paramValues, setParamValues] = useState<Record<string, Record<string, number>>>({});
   const [showMore, setShowMore] = useState(false);
+  const isRight = side === 'right';
   const openRef = useRef(open);
   useEffect(() => {
     openRef.current = open;
@@ -65,18 +66,19 @@ export function EffectsShutter({
     setShowMore(false);
   };
 
-  // Свайп от края к центру — открыть; к краю — задвинуть (выход одним пальцем).
+  // Свайп перехватывается в capture-фазе (раньше Pressable): тапы проходят на кнопки,
+  // а горизонтальное движение >16px уводится на открытие/задвижение шторки.
   const pan = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => false,
-        onMoveShouldSetPanResponder: (_e: GestureResponderEvent, g: PanResponderGestureState) =>
-          Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy),
+        onStartShouldSetPanResponderCapture: () => false,
+        onMoveShouldSetPanResponderCapture: (_e: GestureResponderEvent, g: PanResponderGestureState) =>
+          Math.abs(g.dx) > 16 && Math.abs(g.dx) > Math.abs(g.dy),
         onPanResponderMove: (_e: GestureResponderEvent, g: PanResponderGestureState) => {
-          const towardCenter = side === 'right' ? -g.dx : g.dx;
-          const towardEdge = side === 'right' ? g.dx : -g.dx;
-          if (towardCenter > 24 && !openRef.current) setOpen(true);
-          if (towardEdge > 24 && openRef.current) closeAll();
+          const towardCenter = isRight ? -g.dx : g.dx;
+          const towardEdge = isRight ? g.dx : -g.dx;
+          if (!openRef.current && towardCenter > 24) setOpen(true);
+          if (openRef.current && towardEdge > 24) closeAll();
         },
       }),
     [side]
@@ -127,26 +129,34 @@ export function EffectsShutter({
     return unit ? `${formatted} ${unit}` : formatted;
   };
 
-  // Быстрые действия первыми, затем по категориям.
   const ordered = useMemo(() => {
     const quick = EFFECTS.filter((e) => e.isQuickAction);
     const rest = EFFECTS.filter((e) => !e.isQuickAction);
     return [...quick, ...rest];
   }, []);
 
-  const isRight = side === 'right';
-
   return (
     <View
       pointerEvents="box-none"
-      style={[
-        styles.overlay,
-        isRight ? { right: 0 } : { left: 0 },
-        { flexDirection: isRight ? 'row-reverse' : 'row' },
-      ]}
+      style={[styles.overlay, isRight ? { right: 0 } : { left: 0 }]}
+      {...pan.panHandlers}
     >
+      {/* Язычок — у нижнего края, у нужного бока экрана */}
+      {!open ? (
+        <View style={[styles.tabWrap, isRight ? { right: 0 } : { left: 0 }]}>
+          <Pressable
+            style={[styles.tab, isRight ? styles.tabRight : styles.tabLeft]}
+            onPress={() => setOpen(true)}
+            hitSlop={6}
+          >
+            <MaterialIcons name={isRight ? 'chevron-left' : 'chevron-right'} size={17} color={colors.accentPrimary} />
+          </Pressable>
+        </View>
+      ) : null}
+
+      {/* Карточка пресетов / QR / импорт-экспорт */}
       {open && showMore ? (
-        <View style={styles.moreCard}>
+        <View style={[styles.moreCard, isRight ? { right: 64 } : { left: 64 }]}>
           <PresetManager
             presets={presets}
             hasRegions={hasRegions}
@@ -161,15 +171,16 @@ export function EffectsShutter({
         </View>
       ) : null}
 
+      {/* Карточка параметров эффекта */}
       {open && activeConfig && !showMore ? (
-        <View style={styles.paramsCard}>
+        <View style={[styles.paramsCard, isRight ? { right: 64 } : { left: 64 }]}>
           <View style={styles.paramsHeader}>
-            <MaterialIcons name={activeConfig.icon} size={14} color={colors.accentPrimary} />
+            <MaterialIcons name={activeConfig.icon} size={18} color={colors.accentPrimary} />
             <Text style={styles.paramsTitle} numberOfLines={1}>
               {t(`effects.${activeConfig.id}`)}
             </Text>
-            <Pressable onPress={() => setActiveEffect(null)} hitSlop={6}>
-              <MaterialIcons name="close" size={14} color={colors.textMuted} />
+            <Pressable onPress={() => setActiveEffect(null)} hitSlop={8}>
+              <MaterialIcons name="close" size={18} color={colors.textMuted} />
             </Pressable>
           </View>
           {activeConfig.params.map((param) => {
@@ -190,7 +201,7 @@ export function EffectsShutter({
                       key={idx}
                       style={[styles.paramStep, idx <= currentIndex && styles.paramStepActive]}
                       onPress={() => setParamValue(activeConfig.id, param.id, step)}
-                      hitSlop={4}
+                      hitSlop={5}
                     />
                   ))}
                 </View>
@@ -207,11 +218,12 @@ export function EffectsShutter({
             >
               <MaterialIcons
                 name={isPreviewingId === activeConfig.id ? 'stop' : 'play-arrow'}
-                size={16}
+                size={18}
                 color={isPreviewingId === activeConfig.id ? colors.background : colors.accentPrimary}
               />
               <Text
                 style={[styles.previewBtnText, isPreviewingId === activeConfig.id && { color: colors.background }]}
+                numberOfLines={1}
               >
                 {isPreviewingId === activeConfig.id
                   ? t('common.stop')
@@ -221,15 +233,16 @@ export function EffectsShutter({
               </Text>
             </Pressable>
             <Pressable style={styles.applyBtn} onPress={handleApply}>
-              <MaterialIcons name="check" size={16} color={colors.background} />
+              <MaterialIcons name="check" size={18} color={colors.background} />
               <Text style={styles.applyBtnText}>{t('common.apply')}</Text>
             </Pressable>
           </View>
         </View>
       ) : null}
 
+      {/* Колонка эффектов — у края экрана, прижата к низу */}
       {open ? (
-        <View style={styles.column} {...pan.panHandlers}>
+        <View style={[styles.column, isRight ? { right: 0 } : { left: 0 }]}>
           <ScrollView style={styles.columnScroll} showsVerticalScrollIndicator={false}>
             {ordered.map((effect) => {
               const isActive = activeEffect === effect.id;
@@ -241,35 +254,32 @@ export function EffectsShutter({
                 >
                   <MaterialIcons
                     name={effect.icon}
-                    size={19}
+                    size={22}
                     color={isActive ? colors.accentPrimary : colors.textSecondary}
                   />
                 </Pressable>
               );
             })}
             <View style={styles.divider} />
-            <Pressable style={styles.iconBtn} onPress={() => { setShowMore((v) => !v); setActiveEffect(null); }}>
+            <Pressable
+              style={styles.iconBtn}
+              onPress={() => {
+                setShowMore((v) => !v);
+                setActiveEffect(null);
+              }}
+            >
               <MaterialIcons
                 name="bookmarks"
-                size={19}
+                size={22}
                 color={showMore ? colors.accentPrimary : colors.textSecondary}
               />
             </Pressable>
             <Pressable style={styles.iconBtn} onPress={closeAll}>
-              <MaterialIcons name="close" size={19} color={colors.textMuted} />
+              <MaterialIcons name="close" size={22} color={colors.textMuted} />
             </Pressable>
           </ScrollView>
         </View>
-      ) : (
-        <Pressable
-          style={[styles.tab, isRight ? styles.tabRight : styles.tabLeft]}
-          onPress={() => setOpen(true)}
-          {...pan.panHandlers}
-          hitSlop={8}
-        >
-          <MaterialIcons name={isRight ? 'chevron-left' : 'chevron-right'} size={14} color={colors.accentPrimary} />
-        </Pressable>
-      )}
+      ) : null}
     </View>
   );
 }
@@ -279,108 +289,108 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
-    alignItems: 'center',
     zIndex: 60,
   },
   column: {
-    width: 44,
+    position: 'absolute',
+    bottom: 104,
+    width: 54,
     backgroundColor: colors.surface,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.surfaceBorder,
     paddingVertical: 6,
-    marginHorizontal: 4,
     zIndex: 62,
-    elevation: 6,
+    elevation: 8,
   },
-  columnScroll: { maxHeight: 400 },
+  columnScroll: { maxHeight: 380 },
   iconBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
+    width: 42,
+    height: 42,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'center',
     marginTop: 3,
   },
   iconBtnActive: { backgroundColor: 'rgba(88,166,255,0.18)' },
-  divider: { height: 1, backgroundColor: colors.surfaceBorder, marginVertical: 5, marginHorizontal: 8 },
+  divider: { height: 1, backgroundColor: colors.surfaceBorder, marginVertical: 6, marginHorizontal: 8 },
+  tabWrap: { position: 'absolute', bottom: 108, zIndex: 61 },
   tab: {
-    width: 16,
-    height: 96,
+    width: 22,
+    height: 64,
     backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
     borderColor: colors.surfaceBorder,
     alignItems: 'center',
     justifyContent: 'center',
-    marginHorizontal: 2,
-    zIndex: 61,
   },
-  tabRight: { borderTopLeftRadius: 8, borderBottomLeftRadius: 8, borderRightWidth: 0 },
+  tabRight: { borderTopLeftRadius: 10, borderBottomLeftRadius: 10, borderRightWidth: 0 },
   tabLeft: { borderTopRightRadius: 8, borderBottomRightRadius: 8, borderLeftWidth: 0 },
   paramsCard: {
-    width: 218,
+    position: 'absolute',
+    bottom: 104,
+    width: 256,
     backgroundColor: colors.surface,
     borderRadius: borderRadius.lg,
     borderWidth: 1,
     borderColor: colors.surfaceBorder,
-    padding: spacing.sm + 2,
-    gap: 6,
-    marginHorizontal: 8,
-    maxHeight: 420,
+    padding: 12,
+    gap: 8,
     zIndex: 63,
-    elevation: 8,
+    elevation: 9,
   },
   moreCard: {
-    width: 252,
+    position: 'absolute',
+    bottom: 104,
+    width: 264,
     backgroundColor: colors.surface,
     borderRadius: borderRadius.lg,
     borderWidth: 1,
     borderColor: colors.surfaceBorder,
-    padding: spacing.sm,
-    marginHorizontal: 8,
-    maxHeight: 440,
+    padding: 12,
+    maxHeight: 420,
     zIndex: 63,
-    elevation: 8,
+    elevation: 9,
   },
-  paramsHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  paramsTitle: { color: colors.textPrimary, fontSize: 12, fontWeight: '600', flex: 1 },
-  paramRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  paramLabel: { color: colors.textSecondary, fontSize: 10, fontWeight: '500', width: 64 },
-  paramSteps: { flex: 1, flexDirection: 'row', gap: 3, height: 16, alignItems: 'center' },
-  paramStep: { flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.background },
+  paramsHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  paramsTitle: { color: colors.textPrimary, fontSize: 14, fontWeight: '700', flex: 1 },
+  paramRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  paramLabel: { color: colors.textSecondary, fontSize: 12, fontWeight: '500', width: 84 },
+  paramSteps: { flex: 1, flexDirection: 'row', gap: 3, height: 20, alignItems: 'center' },
+  paramStep: { flex: 1, height: 10, borderRadius: 5, backgroundColor: colors.background },
   paramStepActive: { backgroundColor: colors.accentPrimary },
   paramValue: {
     color: colors.textPrimary,
-    fontSize: 10,
+    fontSize: 12,
     fontFamily: 'monospace',
     fontWeight: '600',
-    width: 52,
+    width: 64,
     textAlign: 'right',
   },
-  actionRow: { flexDirection: 'row', gap: spacing.sm, marginTop: 2 },
+  actionRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
   previewBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    paddingVertical: 8,
+    gap: 5,
+    paddingVertical: 12,
     borderRadius: borderRadius.sm,
     borderWidth: 1,
     borderColor: colors.surfaceBorder,
   },
-  previewBtnText: { color: colors.accentPrimary, fontSize: 11, fontWeight: '600' },
+  previewBtnText: { color: colors.accentPrimary, fontSize: 13, fontWeight: '600' },
   previewBtnActive: { backgroundColor: colors.accentPrimary, borderColor: colors.accentPrimary },
   applyBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    paddingVertical: 8,
+    gap: 5,
+    paddingVertical: 12,
     borderRadius: borderRadius.sm,
     backgroundColor: colors.accentPrimary,
   },
-  applyBtnText: { color: colors.background, fontSize: 11, fontWeight: '700' },
+  applyBtnText: { color: colors.background, fontSize: 13, fontWeight: '700' },
 });
