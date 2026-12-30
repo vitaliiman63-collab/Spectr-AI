@@ -45,6 +45,18 @@ export default function SettingsScreen() {
   const [diagOpen, setDiagOpen] = useStateRN(false);
   const [diagLines, setDiagLines] = useStateRN<string[]>([]);
   const [diagCopied, setDiagCopied] = useStateRN(false);
+  const [shutterSide, setShutterSideState] = useStateRN<'right' | 'left'>('right');
+  useEffectRN(() => {
+    AsyncStorage.getItem('@spectrai_shutter_side')
+      .then((v: string | null) => {
+        if (v === 'left' || v === 'right') setShutterSideState(v);
+      })
+      .catch(() => {});
+  }, []);
+  const setShutterSidePersisted = (s: 'right' | 'left') => {
+    setShutterSideState(s);
+    AsyncStorage.setItem('@spectrai_shutter_side', s).catch(() => {});
+  };
 
   useEffectRN(() => {
     AsyncStorage.getItem(PHOTO_SENSITIVITY_KEY).then((v) => {
@@ -265,6 +277,36 @@ export default function SettingsScreen() {
                 })}
               </View>
               <Text style={styles.hintText}>{t('settings.languageDesc')}</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Effects Panel Side */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t('settings.shutterSideTitle')}</Text>
+          <View style={styles.sectionCard}>
+            <View style={styles.settingBlock}>
+              <View style={styles.settingHeader}>
+                <MaterialIcons name="flip" size={18} color={colors.textSecondary} />
+                <Text style={styles.settingLabel}>{t('settings.shutterSideLabel')}</Text>
+              </View>
+              <View style={styles.chipRow}>
+                {(['right', 'left'] as const).map((side) => {
+                  const isActive = shutterSide === side;
+                  return (
+                    <Pressable
+                      key={side}
+                      style={[styles.chip, isActive && styles.chipActive]}
+                      onPress={() => setShutterSidePersisted(side)}
+                    >
+                      <Text style={[styles.chipText, isActive && styles.chipTextActive]}>
+                        {side === 'right' ? t('settings.shutterSideRight') : t('settings.shutterSideLeft')}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text style={styles.hintText}>{t('settings.shutterSideDesc')}</Text>
             </View>
           </View>
         </View>

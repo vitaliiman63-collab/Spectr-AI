@@ -7,9 +7,9 @@ import { PresetManager } from './PresetManager';
 import { SelectionPreset } from '@/hooks/useTimeline';
 
 type EffectId = string;
-type EffectCategory = 'clean' | 'creative' | 'utility';
+export type EffectCategory = 'clean' | 'creative' | 'utility';
 
-interface EffectParam {
+export interface EffectParam {
   id: string;
   labelKey: string;
   value: number;
@@ -19,7 +19,7 @@ interface EffectParam {
   steps: number[];
 }
 
-interface EffectConfig {
+export interface EffectConfig {
   id: EffectId;
   icon: keyof typeof MaterialIcons.glyphMap;
   category: EffectCategory;
@@ -27,7 +27,7 @@ interface EffectConfig {
   params: EffectParam[];
 }
 
-const EFFECTS: EffectConfig[] = [
+export const EFFECTS: EffectConfig[] = [
   { id: 'reverb', icon: 'surround-sound', category: 'creative', params: [
     { id: 'room', labelKey: 'effects.paramRoom', value: 0.4, min: 0, max: 1, unit: '', steps: [0.1, 0.25, 0.4, 0.6, 0.8, 1.0] },
     { id: 'decay', labelKey: 'effects.paramDecay', value: 2.5, min: 0.1, max: 10, unit: 's', steps: [0.5, 1.5, 2.5, 4.0, 6.0, 10.0] },

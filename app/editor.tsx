@@ -13,7 +13,7 @@ import { applyGainWav, normalizeWav, reverseWav, fadeInOutWav, analyzeWavSpectru
 import { enhanceWavUri } from '@/services/audio-enhance';
 import { diagLog } from '@/services/diagnostics';
 import { AICleanPanel } from '@/components/editor/AICleanPanel';
-import { EffectsRack } from '@/components/editor/EffectsRack';
+import { EffectsShutter } from '@/components/editor/EffectsShutter';
 import { RegionEffectsPanel, REGION_EFFECTS_LIST } from '@/components/editor/RegionEffectsPanel';
 import { QRSyncModal } from '@/components/editor/QRSyncModal';
 import { EqualizerModal } from '@/components/editor/EqualizerModal';
@@ -109,6 +109,7 @@ export default function EditorScreen() {
   // Реальные уровни записи (из движка) для волны таймлайна вместо демо-данных.
   const [realWaveData, setRealWaveData] = useState<number[] | null>(null);
   const [spectrumData, setSpectrumData] = useState<number[][] | null>(null);
+  const [shutterSide, setShutterSide] = useState<'right' | 'left'>('right');
   useEffect(() => {
     let cancelled = false;
     if (!activeAudioUri) {
@@ -142,6 +143,14 @@ export default function EditorScreen() {
     };
   }, [activeAudioUri]);
   const audioPlayer = useAudioPlayer(activeAudioUri || null);
+  // Сторона шторки эффектов (правша — справа, левша — слева), читаем при каждом входе.
+  useEffect(() => {
+    AsyncStorage.getItem('@spectrai_shutter_side')
+      .then((v) => {
+        if (v === 'left' || v === 'right') setShutterSide(v);
+      })
+      .catch(() => {});
+  }, []);
 
   // Волна с уже вырезанными фрагментами: строится из уровней записи.
   const virtualWaveData = useMemo(() => {
@@ -1327,12 +1336,7 @@ export default function EditorScreen() {
               <MaterialIcons name="psychology" size={14} color={colors.accentPrimary} />
               <Text style={styles.panelHeaderText}>{t('editor.aiCleanTab')}</Text>
             </View>
-          ) : (
-            <View style={styles.panelHeader}>
-              <MaterialIcons name="tune" size={14} color={colors.accentPrimary} />
-              <Text style={styles.panelHeaderText}>{t('editor.effectsTab')}</Text>
-            </View>
-          )}
+          ) : null}
 
           {activeTab === 'ai' ? (
             <AICleanPanel
@@ -1344,8 +1348,7 @@ export default function EditorScreen() {
               onUpdatePreference={updatePreference}
               onToggleAuto={toggleAutoMode}
             />
-          ) : (
-            <EffectsRack
+          ) : null}
               onApplyEffect={handleApplyEffect}
               presets={presets}
               hasRegions={regions.length > 0}
@@ -1384,11 +1387,48 @@ export default function EditorScreen() {
                   );
                 }
               }}
-              isPreviewingId={previewingId}
-            />
-          )}
         </View>
       </ScrollView>
+
+      <EffectsShutter
+        onApplyEffect={handleApplyEffect}
+        presets={presets}
+        hasRegions={regions.length > 0}
+        hasSelection={!!activeRegion}
+        onSavePreset={handleSavePreset}
+        onLoadPreset={handleLoadPreset}
+        onDeletePreset={handleDeletePreset}
+        onExportJson={handleExportPresets}
+        onImportJson={handleImportPresets}
+        onQRSync={() => setQrVisible(true)}
+        onWarnNoRegions={() => showAlert(t('editor.noRegionsTitle'), t('editor.noRegionsMsg'))}
+        onPreview={(effectId, _params, scope) => {
+          if (previewingId === effectId) {
+            setPreviewingId(null);
+            setIsPlaying(false);
+            if (audioPlayer.isLoaded) audioPlayer.pause();
+            showAlert(t('editor.previewStoppedTitle'), t('editor.previewStoppedMsg'));
+          } else {
+            setPreviewingId(effectId);
+            const scopeLabel = scope === 'selection' ? t('editor.previewScopeSelection') : t('editor.previewScopeFull');
+            if (scope === 'selection' && activeRegion) {
+              setPlayheadTime(activeRegion.startTime);
+              if (audioPlayer.isLoaded) audioPlayer.seek(Math.max(0, virtualToRawMs(cutRanges, activeRegion.startTime * 1000)));
+            } else {
+              setPlayheadTime(0);
+              if (audioPlayer.isLoaded) audioPlayer.seek(0);
+            }
+            setIsPlaying(true);
+            if (audioPlayer.isLoaded) audioPlayer.play();
+            showAlert(
+              t('editor.previewPlayingTitle'),
+              t('editor.previewPlayingMsg', { scope: scopeLabel, name: effectId })
+            );
+          }
+        }}
+        isPreviewingId={previewingId}
+        side={shutterSide}
+      />
 
       <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 8 }]}>
         <View style={styles.bottomLeft}>
