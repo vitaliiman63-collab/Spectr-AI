@@ -139,7 +139,7 @@ export function EffectsShutter({
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.overlay, isRight ? { right: 0 } : { left: 0 }]}
+      style={styles.overlay}
     >
       {/* Полоска свайпа у края — тонкая, работает всегда */}
       <View
@@ -304,6 +304,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
+    left: 0,
+    right: 0,
     zIndex: 60,
   },
   edgeStrip: {
