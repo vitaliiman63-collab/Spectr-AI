@@ -3,7 +3,6 @@ import {
   View,
   Text,
   Pressable,
-  ScrollView,
   StyleSheet,
   PanResponder,
   GestureResponderEvent,
@@ -66,8 +65,8 @@ export function EffectsShutter({
     setShowMore(false);
   };
 
-  // Свайп перехватывается в capture-фазе (раньше Pressable): тапы проходят на кнопки,
-  // а горизонтальное движение >16px уводится на открытие/задвижение шторки.
+  // Полоска у края экрана: тап/свайп к центру — открыть, к краю — задвинуть.
+  // Отдельный узкий View, чтобы жесты не мешали кнопкам и не требовали прокрутки колонки.
   const pan = useMemo(
     () =>
       PanResponder.create({
@@ -139,24 +138,40 @@ export function EffectsShutter({
     <View
       pointerEvents="box-none"
       style={[styles.overlay, isRight ? { right: 0 } : { left: 0 }]}
-      {...pan.panHandlers}
     >
-      {/* Язычок — у нижнего края, у нужного бока экрана */}
-      {!open ? (
-        <View style={[styles.tabWrap, isRight ? { right: 0 } : { left: 0 }]}>
-          <Pressable
-            style={[styles.tab, isRight ? styles.tabRight : styles.tabLeft]}
-            onPress={() => setOpen(true)}
-            hitSlop={6}
-          >
-            <MaterialIcons name={isRight ? 'chevron-left' : 'chevron-right'} size={17} color={colors.accentPrimary} />
-          </Pressable>
-        </View>
+      {/* Полоска свайпа у края — тонкая, работает всегда */}
+      <View
+        style={[styles.edgeStrip, isRight ? { right: 0 } : { left: 0 }]}
+        {...pan.panHandlers}
+      />
+
+      {/* Затемнение фона: тап мимо шторки закрывает её */}
+      {open ? (
+        <Pressable style={styles.backdrop} onPress={closeAll} accessibilityLabel={t('common.close')} />
       ) : null}
+
+      {/* Язычок — всегда виден; открытая шторка: тап задвигает */}
+      <View style={[styles.tabWrap, isRight ? { right: 0 } : { left: 0 }]} pointerEvents="box-none">
+        <Pressable
+          style={[styles.tab, isRight ? styles.tabRight : styles.tabLeft]}
+          onPress={() => {
+            if (open) closeAll();
+            else setOpen(true);
+          }}
+          hitSlop={8}
+          accessibilityLabel={open ? t('common.close') : t('effects.title')}
+        >
+          <MaterialIcons
+            name={open ? (isRight ? 'chevron-right' : 'chevron-left') : isRight ? 'chevron-left' : 'chevron-right'}
+            size={18}
+            color={colors.accentPrimary}
+          />
+        </Pressable>
+      </View>
 
       {/* Карточка пресетов / QR / импорт-экспорт */}
       {open && showMore ? (
-        <View style={[styles.moreCard, isRight ? { right: 64 } : { left: 64 }]}>
+        <View style={[styles.moreCard, isRight ? { right: 90 } : { left: 90 }]}>
           <PresetManager
             presets={presets}
             hasRegions={hasRegions}
@@ -173,7 +188,7 @@ export function EffectsShutter({
 
       {/* Карточка параметров эффекта */}
       {open && activeConfig && !showMore ? (
-        <View style={[styles.paramsCard, isRight ? { right: 64 } : { left: 64 }]}>
+        <View style={[styles.paramsCard, isRight ? { right: 90 } : { left: 90 }]}>
           <View style={styles.paramsHeader}>
             <MaterialIcons name={activeConfig.icon} size={18} color={colors.accentPrimary} />
             <Text style={styles.paramsTitle} numberOfLines={1}>
@@ -240,44 +255,42 @@ export function EffectsShutter({
         </View>
       ) : null}
 
-      {/* Колонка эффектов — у края экрана, прижата к низу */}
+      {/* Колонка эффектов — целиком, без прокрутки (все иконки влезают) */}
       {open ? (
-        <View style={[styles.column, isRight ? { right: 0 } : { left: 0 }]}>
-          <ScrollView style={styles.columnScroll} showsVerticalScrollIndicator={false}>
-            {ordered.map((effect) => {
-              const isActive = activeEffect === effect.id;
-              return (
-                <Pressable
-                  key={effect.id}
-                  style={[styles.iconBtn, isActive && styles.iconBtnActive]}
-                  onPress={() => onEffectPress(effect)}
-                >
-                  <MaterialIcons
-                    name={effect.icon}
-                    size={22}
-                    color={isActive ? colors.accentPrimary : colors.textSecondary}
-                  />
-                </Pressable>
-              );
-            })}
-            <View style={styles.divider} />
-            <Pressable
-              style={styles.iconBtn}
-              onPress={() => {
-                setShowMore((v) => !v);
-                setActiveEffect(null);
-              }}
-            >
-              <MaterialIcons
-                name="bookmarks"
-                size={22}
-                color={showMore ? colors.accentPrimary : colors.textSecondary}
-              />
-            </Pressable>
-            <Pressable style={styles.iconBtn} onPress={closeAll}>
-              <MaterialIcons name="close" size={22} color={colors.textMuted} />
-            </Pressable>
-          </ScrollView>
+        <View style={[styles.column, isRight ? { right: 26 } : { left: 26 }]}>
+          {ordered.map((effect) => {
+            const isActive = activeEffect === effect.id;
+            return (
+              <Pressable
+                key={effect.id}
+                style={[styles.iconBtn, isActive && styles.iconBtnActive]}
+                onPress={() => onEffectPress(effect)}
+              >
+                <MaterialIcons
+                  name={effect.icon}
+                  size={22}
+                  color={isActive ? colors.accentPrimary : colors.textSecondary}
+                />
+              </Pressable>
+            );
+          })}
+          <View style={styles.divider} />
+          <Pressable
+            style={styles.iconBtn}
+            onPress={() => {
+              setShowMore((v) => !v);
+              setActiveEffect(null);
+            }}
+          >
+            <MaterialIcons
+              name="bookmarks"
+              size={22}
+              color={showMore ? colors.accentPrimary : colors.textSecondary}
+            />
+          </Pressable>
+          <Pressable style={styles.iconBtn} onPress={closeAll}>
+            <MaterialIcons name="close" size={22} color={colors.textMuted} />
+          </Pressable>
         </View>
       ) : null}
     </View>
@@ -291,6 +304,22 @@ const styles = StyleSheet.create({
     bottom: 0,
     zIndex: 60,
   },
+  edgeStrip: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 26,
+    zIndex: 62,
+  },
+  backdrop: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    zIndex: 61,
+  },
   column: {
     position: 'absolute',
     bottom: 104,
@@ -300,10 +329,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.surfaceBorder,
     paddingVertical: 6,
-    zIndex: 62,
+    zIndex: 63,
     elevation: 8,
   },
-  columnScroll: { maxHeight: 380 },
   iconBtn: {
     width: 42,
     height: 42,
@@ -315,9 +343,9 @@ const styles = StyleSheet.create({
   },
   iconBtnActive: { backgroundColor: 'rgba(88,166,255,0.18)' },
   divider: { height: 1, backgroundColor: colors.surfaceBorder, marginVertical: 6, marginHorizontal: 8 },
-  tabWrap: { position: 'absolute', bottom: 108, zIndex: 61 },
+  tabWrap: { position: 'absolute', bottom: 108, zIndex: 64 },
   tab: {
-    width: 22,
+    width: 24,
     height: 64,
     backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
@@ -326,7 +354,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tabRight: { borderTopLeftRadius: 10, borderBottomLeftRadius: 10, borderRightWidth: 0 },
-  tabLeft: { borderTopRightRadius: 8, borderBottomRightRadius: 8, borderLeftWidth: 0 },
+  tabLeft: { borderTopRightRadius: 10, borderBottomRightRadius: 10, borderLeftWidth: 0 },
   paramsCard: {
     position: 'absolute',
     bottom: 104,
@@ -337,7 +365,7 @@ const styles = StyleSheet.create({
     borderColor: colors.surfaceBorder,
     padding: 12,
     gap: 8,
-    zIndex: 63,
+    zIndex: 64,
     elevation: 9,
   },
   moreCard: {
@@ -350,7 +378,7 @@ const styles = StyleSheet.create({
     borderColor: colors.surfaceBorder,
     padding: 12,
     maxHeight: 420,
-    zIndex: 63,
+    zIndex: 64,
     elevation: 9,
   },
   paramsHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
