@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { View, StyleSheet, PanResponder, LayoutChangeEvent } from 'react-native';
 import { colors } from '@/constants/theme';
+import { diagLog } from '@/services/diagnostics';
 
 interface DragSliderProps {
   value: number;
@@ -46,6 +47,7 @@ export function DragSlider({ value, min = 0, max = 100, color = colors.accentPri
       onMoveShouldSetPanResponder: () => true,
       onPanResponderGrant: (e) => {
         const pageX = e.nativeEvent.pageX as number;
+        diagLog('ui', `slider:grant x:${Math.round(pageX)} w:${Math.round(widthRef.current)}`);
         const loc = e.nativeEvent.locationX as number | undefined;
         if (typeof loc === 'number' && Number.isFinite(loc) && loc > 1 && loc <= widthRef.current + 8) {
           viewXRef.current = pageX - loc;
@@ -61,6 +63,7 @@ export function DragSlider({ value, min = 0, max = 100, color = colors.accentPri
         onCommitRef.current?.(valueRef.current);
       },
       onPanResponderTerminate: () => {
+        diagLog('ui', 'slider:TERMINATE system grabbed gesture');
         onCommitRef.current?.(valueRef.current);
       },
     })
