@@ -214,8 +214,7 @@ export default function EditorScreen() {
       aiAnim.setValue(0);
     }
   }, [aiModalVisible, aiAnim]);
-  const aiCardW = Math.min(360, winW - 48);
-  const aiCardH = winH - 214;
+  const aiCardW = Math.max(240, winW - 86 - spacing.xl);
   const [playheadTime, setPlayheadTime] = useState<number | null>(null);
   const [eqVisible, setEqVisible] = useState(false);
   const [levelsVisible, setLevelsVisible] = useState(false);
@@ -1388,8 +1387,8 @@ export default function EditorScreen() {
           <Animated.View
             style={[
               styles.aiSideCard,
-              { width: aiCardW, height: aiCardH },
-              shutterSide === 'right' ? { right: 24 } : { left: 24 },
+              { width: aiCardW },
+              shutterSide === 'right' ? { right: 86 } : { left: 86 },
               {
                 transform: [{
                   translateX: aiAnim.interpolate({
@@ -1402,12 +1401,10 @@ export default function EditorScreen() {
             ]}
           >
             <View style={styles.aiCardHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <MaterialIcons name="psychology" size={16} color={colors.accentPrimary} />
-                <Text style={styles.panelHeaderText}>{t('editor.aiCleanTab')}</Text>
-              </View>
+              <MaterialIcons name="psychology" size={18} color={colors.accentPrimary} />
+              <Text style={styles.aiCardTitle} numberOfLines={1}>{t('editor.aiCleanTab')}</Text>
               <Pressable onPress={() => setAiModalVisible(false)} hitSlop={8} accessibilityLabel={t('common.close')}>
-                <MaterialIcons name="close" size={20} color={colors.textMuted} />
+                <MaterialIcons name="close" size={18} color={colors.textMuted} />
               </Pressable>
             </View>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 16 }}>
@@ -2080,11 +2077,12 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 65,
   },
   aiSideCard: {
-    position: 'absolute', zIndex: 70,
-    backgroundColor: colors.background, borderRadius: 16,
+    position: 'absolute', zIndex: 70, bottom: 104, maxHeight: 420,
+    backgroundColor: colors.surface, borderRadius: borderRadius.lg,
     borderWidth: 1, borderColor: colors.surfaceBorder,
     padding: 12,
   },
+  aiCardTitle: { color: colors.textPrimary, fontSize: 14, fontWeight: '700', flex: 1 },
   aiCardHeader: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     marginBottom: 8,
