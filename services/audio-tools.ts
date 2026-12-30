@@ -95,6 +95,47 @@ export async function normalizeWav(uri: string, targetDb: number): Promise<Audio
   return applyGainWav(uri, gainDb);
 }
 
+// Авто-усиление FFT: поднимает громкость записи ровно до -1 дБFS одним тапом.
+// Возвращает null, если усиление не требуется (пики уже не ниже -1 дБFS).
+export async function autoBoostWav(uri: string): Promise<AudioToolResult | null> {
+  const { samples, sampleRate } = await readSamples(uri);
+  let peakBefore = 0;
+  for (let i = 0; i < samples.length; i++) { const a = Math.abs(samples[i]); if (a > peakBefore) peakBefore = a; }
+  const curDb = peakBefore > 0 ? 20 * Math.log10(peakBefore) : -120;
+  if (curDb >= -1) return null;
+  const res = await normalizeWav(uri, -1);
+  diagLog('fx', `auto boost ${curDb.toFixed(1)}dB -> -1dB (+${res.gainDb.toFixed(1)}dB) ${res.uri.slice(-36)}`);
+  return res;
+}
+
+// Авто-срез FFT: мягкий лимитер. Звук ниже порога (-1 дБ) не трогаем,
+// пики выше порога плавно прижимаются tanh-сжатием — без щелчков.
+// Возвращает null, если пики уже не выше порога.
+export async function limitPeaksWav(uri: string, thresholdDb: number): Promise<AudioToolResult | null> {
+  const { samples, sampleRate } = await readSamples(uri);
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) { const a = Math.abs(samples[i]); if (a > peak) peak = a; }
+  const peakDb = peak > 0 ? 20 * Math.log10(peak) : -120;
+  if (peakDb <= thresholdDb) return null;
+  const t = Math.pow(10, thresholdDb / 20);
+  const delta = peak - t;
+  for (let i = 0; i < samples.length; i++) {
+    const x = samples[i];
+    const a = Math.abs(x);
+    if (a > t) {
+      const u = (a - t) / delta;
+      samples[i] = Math.sign(x) * (t + delta * Math.tanh(u));
+    }
+  }
+  const levels = computeLevels(samples, sampleRate);
+  const outUri = await writeSamples(samples, sampleRate, 'lim');
+  let peakAfter = 0;
+  for (let i = 0; i < samples.length; i++) { const b = Math.abs(samples[i]); if (b > peakAfter) peakAfter = b; }
+  const afterDb = peakAfter > 0 ? 20 * Math.log10(peakAfter) : -120;
+  diagLog('fx', `limiter ${peakDb.toFixed(1)}dB -> ${afterDb.toFixed(1)}dB ${outUri.slice(-36)}`);
+  return { uri: outUri, levels, gainDb: 0, clippedPct: 0, peakBefore: peak, peakAfter, durationSec: samples.length / sampleRate };
+}
+
 export async function reverseWav(uri: string): Promise<AudioToolResult> {
   const { samples, sampleRate } = await readSamples(uri);
   samples.reverse();

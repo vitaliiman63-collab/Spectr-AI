@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet, Switch, PanResponder } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet, Switch, PanResponder, DeviceEventEmitter } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Svg, Path, Line, Circle, Text as SvgText } from 'react-native-svg';
 import { colors, spacing, borderRadius } from '@/constants/theme';
-import { computePowerSpectrum } from '@/services/audio-tools';
+import { computePowerSpectrum, autoBoostWav, limitPeaksWav } from '@/services/audio-tools';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useAlert } from '@/template';
 
@@ -230,16 +230,38 @@ export default function FrequencyAnalysis() {
     setTimeout(() => router.back(), 800);
   };
 
-  const handleAutoApply = (mode: 'boost' | 'cut') => {
-    if (peaks.length === 0) {
-      showAlert(t('fft.noPeaks'), t('fft.subtitle'));
+  const handleAutoApply = async (mode: 'boost' | 'cut') => {
+    if (!audioUri) {
+      showAlert(t('fft.autoNeedAudioTitle'), t('fft.autoNeedAudioMsg'));
       return;
     }
-    const msg = mode === 'boost'
-      ? t(`fft.autoAppliedBoostMsg_${pluralSuffix(peaks.length)}`, { count: peaks.length })
-      : t(`fft.autoAppliedCutMsg_${pluralSuffix(peaks.length)}`, { count: peaks.length });
-    showAlert(t('fft.autoAppliedTitle'), msg);
-    setTimeout(() => router.back(), 900);
+    if (spectrumBusy) return;
+    setSpectrumBusy(true);
+    try {
+      const res = mode === 'boost'
+        ? await autoBoostWav(audioUri)
+        : await limitPeaksWav(audioUri, -1);
+      if (!res) {
+        showAlert(
+          mode === 'boost' ? t('fft.autoBoostTitle') : t('fft.autoCutTitle'),
+          mode === 'boost' ? t('fft.alreadyMaxMsg') : t('fft.noCutNeededMsg')
+        );
+        return;
+      }
+      DeviceEventEmitter.emit('spectrai:fft-applied', { uri: res.uri, levels: res.levels, kind: mode });
+      const msg = mode === 'boost'
+        ? t('fft.boostDoneMsg', { db: res.gainDb.toFixed(1) })
+        : t('fft.cutDoneMsg', {
+            from: (20 * Math.log10(Math.max(1e-6, res.peakBefore))).toFixed(1),
+            to: (20 * Math.log10(Math.max(1e-6, res.peakAfter))).toFixed(1)
+          });
+      showAlert(mode === 'boost' ? t('fft.autoBoostTitle') : t('fft.autoCutTitle'), msg);
+      router.back();
+    } catch {
+      showAlert(t('fft.autoFailedTitle'), t('fft.autoFailedMsg'));
+    } finally {
+      setSpectrumBusy(false);
+    }
   };
 
   const plotW = Math.max(60, spectrumLayout.width - PAD_L - PAD_R);
@@ -296,14 +318,14 @@ export default function FrequencyAnalysis() {
         <View style={styles.headerCenter}>
           <Text style={styles.headerTitle}>{t('fft.title')}</Text>
         </View>
-        <Pressable onPress={() => handleAutoApply('boost')} style={[styles.autoActionBtn, styles.boostBtn]} disabled={peaks.length === 0}>
-          <MaterialIcons name="trending-up" size={12} color={peaks.length > 0 ? colors.background : colors.textMuted} />
+        <Pressable onPress={() => handleAutoApply('boost')} style={[styles.autoActionBtn, styles.boostBtn]} disabled={!audioUri || spectrumBusy}>
+          <MaterialIcons name="trending-up" size={12} color={audioUri && !spectrumBusy ? colors.background : colors.textMuted} />
           <Text style={[styles.autoActionText, peaks.length === 0 && { color: colors.textMuted }]}>
             {t('fft.autoBoostBtn')}
           </Text>
         </Pressable>
-        <Pressable onPress={() => handleAutoApply('cut')} style={[styles.autoActionBtn, styles.cutBtn]} disabled={peaks.length === 0}>
-          <MaterialIcons name="trending-down" size={12} color={peaks.length > 0 ? colors.background : colors.textMuted} />
+        <Pressable onPress={() => handleAutoApply('cut')} style={[styles.autoActionBtn, styles.cutBtn]} disabled={!audioUri || spectrumBusy}>
+          <MaterialIcons name="trending-down" size={12} color={audioUri && !spectrumBusy ? colors.background : colors.textMuted} />
           <Text style={[styles.autoActionText, peaks.length === 0 && { color: colors.textMuted }]}>
             {t('fft.autoCutBtn')}
           </Text>

@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet, useWindowDimensions, DeviceEventEmitter } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -107,6 +107,19 @@ export default function EditorScreen() {
   // WAV после «Очистить звук»: новый uri + пересчитанная волна подхватываются сразу.
   const [enhancedUri, setEnhancedUri] = useState<string | null>(null);
   const activeAudioUri = enhancedUri ?? audioSourceUri;
+
+  // Результат честных кнопок FFT-экрана: новый WAV приходит событием
+  // и становится активным звуком редактора (волна пересчитывается сразу).
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('spectrai:fft-applied', (e: { uri: string; levels: number[]; kind: string }) => {
+      diagLog('fx', `fft-applied:${e.kind} ${e.uri.slice(-36)}`);
+      setEnhancedUri(e.uri);
+      void saveWaveLevels(e.uri, e.levels);
+      setUndoStack((prev) => [...prev, e.kind === 'boost' ? 'fft_boost' : 'fft_cut']);
+      setRedoStack([]);
+    });
+    return () => sub.remove();
+  }, []);
 
   // Реальные уровни записи (из движка) для волны таймлайна вместо демо-данных.
   const [realWaveData, setRealWaveData] = useState<number[] | null>(null);
