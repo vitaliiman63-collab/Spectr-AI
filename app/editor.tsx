@@ -9,7 +9,7 @@ import { useServerOptional } from '@/contexts/ServerContext';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { WaveformTimeline } from '@/components/editor/WaveformTimeline';
 import { getWaveLevels, saveWaveLevels } from '@/hooks/useAudioRecorder';
-import { applyGainWav, normalizeWav, reverseWav, fadeInOutWav, analyzeWavSpectrum, isWavUri } from '@/services/audio-tools';
+import { applyGainWav, normalizeWav, reverseWav, fadeInOutWav, analyzeWavSpectrum, ensureWavUri } from '@/services/audio-tools';
 import { enhanceWavUri } from '@/services/audio-enhance';
 import { diagLog } from '@/services/diagnostics';
 import { AICleanPanel } from '@/components/editor/AICleanPanel';
@@ -125,19 +125,24 @@ export default function EditorScreen() {
       cancelled = true;
     };
   }, [activeAudioUri]);
-  // Честная спектрограмма из PCM текущего файла (WAV); для m4a — пустая сетка.
+  // Честная спектрограмма из PCM: WAV напрямую, m4a/AAC — через нативный декодер.
   useEffect(() => {
     let cancelled = false;
-    if (!activeAudioUri || !isWavUri(activeAudioUri)) {
+    if (!activeAudioUri) {
       setSpectrumData(null);
       return;
     }
-    analyzeWavSpectrum(activeAudioUri, 72)
-      .then((res) => { if (!cancelled) setSpectrumData(res.data); })
-      .catch(() => {
+    const run = async () => {
+      try {
+        const wavUri = await ensureWavUri(activeAudioUri);
+        const res = await analyzeWavSpectrum(wavUri, 72);
+        if (!cancelled) setSpectrumData(res.data);
+      } catch (e) {
         if (!cancelled) setSpectrumData(null);
-        diagLog('fx', 'spectrumFail');
-      });
+        diagLog('fx', `spectrumFail:${e instanceof Error ? e.message.slice(0, 60) : 'unknown'}`);
+      }
+    };
+    void run();
     return () => {
       cancelled = true;
     };
@@ -401,19 +406,15 @@ export default function EditorScreen() {
         showAlert(t('editor.fxNoFileTitle'), t('editor.fxNoFileMsg'));
         return;
       }
-      if (!isWavUri(src)) {
-        diagLog('fx', `skip:not-wav:${effectId}`);
-        showAlert(t('editor.fxWavOnlyTitle'), t('editor.fxWavOnlyMsg'));
-        return;
-      }
       void (async () => {
         try {
+          const srcWav = await ensureWavUri(src);
           let res;
           switch (effectId) {
-            case 'amplify': res = await applyGainWav(src, effectParams?.gain ?? 6); break;
-            case 'normalize': res = await normalizeWav(src, effectParams?.target ?? -1); break;
-            case 'reverse': res = await reverseWav(src); break;
-            case 'fade': res = await fadeInOutWav(src, effectParams?.duration ?? 500, effectParams?.type ?? 2); break;
+            case 'amplify': res = await applyGainWav(srcWav, effectParams?.gain ?? 6); break;
+            case 'normalize': res = await normalizeWav(srcWav, effectParams?.target ?? -1); break;
+            case 'reverse': res = await reverseWav(srcWav); break;
+            case 'fade': res = await fadeInOutWav(srcWav, effectParams?.duration ?? 500, effectParams?.type ?? 2); break;
             default: return;
           }
           setEnhancedUri(res.uri);
@@ -898,11 +899,7 @@ export default function EditorScreen() {
   const handleAIProcess = async (profileId?: string) => {
     const src = enhancedUri ?? audioSourceUri;
     if (isProcessing) return;
-    if (!src || !src.toLowerCase().includes('.wav')) {
-      diagLog('enh', 'skip:not-wav');
-      showAlert(t('ai.wavOnlyTitle'), t('ai.wavOnlyMsg'));
-      return;
-    }
+    if (!src) return;
     setUndoStack((prev) => [...prev, 'ai_clean']);
     setRedoStack([]);
     const res = await processWav(src);

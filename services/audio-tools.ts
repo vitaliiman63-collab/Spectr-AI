@@ -1,5 +1,6 @@
 import * as FileSystem from 'expo-file-system';
 import { diagLog } from '@/services/diagnostics';
+import SpectraiPcm from '../modules/spectrai-pcm';
 import { b64decode, b64encode, parseWav, buildWav, Fft } from './audio-enhance';
 
 export interface AudioToolResult {
@@ -16,6 +17,22 @@ export interface SpectrumResult {
   cols: number;
   bands: number;
   data: number[][];
+}
+
+// Гарантируем WAV для честных DSP-функций: не-WAV (m4a/AAC и др.) декодируем нативно.
+export async function ensureWavUri(uri: string): Promise<string> {
+  if (isWavUri(uri)) return uri;
+  try {
+    const dec = await SpectraiPcm.decodeToWav(uri, 120);
+    if (dec && dec.uri) {
+      diagLog('fx', `decoded ok sr:${dec.sampleRate} dur:${dec.durationSec.toFixed(1)}`);
+      return dec.uri;
+    }
+    diagLog('fx', 'decode:no-uri');
+  } catch (e) {
+    diagLog('fx', `decodeFail:${e instanceof Error ? e.message.slice(0, 60) : 'unknown'}`, 'error');
+  }
+  throw new Error('decode-failed');
 }
 
 export function isWavUri(uri: string): boolean {

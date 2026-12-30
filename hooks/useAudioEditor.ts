@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { loadAIState, saveAIState, calculateLearningProgress, suggestSettings, AILearningState, NoiseProfile } from '@/services/aiProcessor';
 import { enhanceWavUri, EnhanceResult } from '@/services/audio-enhance';
+import { ensureWavUri } from '@/services/audio-tools';
 import { diagLog } from '@/services/diagnostics';
 
 export function useAudioEditor() {
@@ -28,7 +29,7 @@ export function useAudioEditor() {
     setIsProcessing(true);
     setProcessProgress(0);
     try {
-      const res = await enhanceWavUri(uri, aiState?.preferredStrength ?? 0.5, (p01) => setProcessProgress(p01 * 100));
+      const res = await enhanceWavUri(await ensureWavUri(uri), aiState?.preferredStrength ?? 0.5, (p01) => setProcessProgress(p01 * 100));
       await updateAIState((prev) => ({
         ...prev,
         totalProcessed: prev.totalProcessed + 1,
