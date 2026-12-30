@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, Switch, PanResponder } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Svg, Path, Line, Circle, Text as SvgText } from 'react-native-svg';
 import { colors, spacing, borderRadius } from '@/constants/theme';
+import { computePowerSpectrum } from '@/services/audio-tools';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useAlert } from '@/template';
 
@@ -60,7 +61,7 @@ function generateSimulatedFft(size: number): number[] {
   return bins;
 }
 
-function detectPeaks(bins: number[]): FftPeak[] {
+function detectPeaks(bins: number[], sampleRate: number): FftPeak[] {
   const peaks: FftPeak[] = [];
   const threshold = -30;
   const neighborhood = 8;
@@ -75,7 +76,7 @@ function detectPeaks(bins: number[]): FftPeak[] {
       }
     }
     if (isPeak) {
-      const freq = (i / bins.length) * (SAMPLE_RATE / 2);
+      const freq = (i / bins.length) * (sampleRate / 2);
       peaks.push({ freq, db: bins[i], bin: i });
     }
   }
@@ -143,6 +144,11 @@ export default function FrequencyAnalysis() {
   ]);
   const [spectrumLayout, setSpectrumLayout] = useState({ width: 320, height: 220 });
 
+  const params = useLocalSearchParams<{ uri?: string }>();
+  const audioUri = typeof params.uri === 'string' && params.uri.length > 0 ? params.uri : undefined;
+  const [realSpectrum, setRealSpectrum] = useState<{ bins: number[]; sampleRate: number; windowsUsed: number } | null>(null);
+  const [spectrumBusy, setSpectrumBusy] = useState(false);
+
   // Сглаженные бины: чтобы кривая дышала плавно, а не перегенерировалась случайно
   const smoothBinsRef = useRef<number[]>([]);
   const binsVersionRef = useRef(0);
@@ -160,13 +166,34 @@ export default function FrequencyAnalysis() {
     binsVersionRef.current += 1;
   };
 
+  const loadSpectrum = React.useCallback(async () => {
+    if (!audioUri) {
+      setRealSpectrum(null);
+      return;
+    }
+    setSpectrumBusy(true);
+    try {
+      const res = await computePowerSpectrum(audioUri, resolution, window);
+      setRealSpectrum(res);
+    } catch {
+      setRealSpectrum(null);
+    } finally {
+      setSpectrumBusy(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [audioUri, resolution, window]);
+
+  useEffect(() => {
+    loadSpectrum();
+  }, [loadSpectrum]);
+
   useEffect(() => {
     refreshBins();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resolution]);
 
   useEffect(() => {
-    if (!autoRefresh) return;
+    if (!autoRefresh || audioUri) return;
     const interval = setInterval(() => {
       const now = Date.now();
       const delta = now - lastRefreshRef.current;
@@ -177,10 +204,12 @@ export default function FrequencyAnalysis() {
     }, 100);
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoRefresh, resolution]);
+  }, [autoRefresh, resolution, audioUri]);
 
-  const bins = smoothBinsRef.current;
-  const peaks = useMemo(() => (bins.length ? detectPeaks(bins) : []), [bins, refreshTick, resolution]);
+  const bins = realSpectrum ? realSpectrum.bins : smoothBinsRef.current;
+  const sr = realSpectrum ? realSpectrum.sampleRate : SAMPLE_RATE;
+  const isRealSpectrum = !!audioUri;
+  const peaks = useMemo(() => (bins.length ? detectPeaks(bins, sr) : []), [bins, refreshTick, resolution, sr, realSpectrum]);
 
   const handleSendToEq = () => {
     if (peaks.length === 0) {
@@ -213,11 +242,12 @@ export default function FrequencyAnalysis() {
 
   // Сплошная кривая: максимальный дБ в каждом лог-столбце
   const curvePts = useMemo(() => {
+    const srRef = sr;
     if (!bins.length || plotW <= 0) return [] as Array<[number, number]>;
     const colMax = new Array<number>(COLS).fill(DB_MIN);
     const nb = bins.length;
     for (let i = 0; i < nb; i++) {
-      const freq = (i / nb) * (SAMPLE_RATE / 2);
+      const freq = (i / nb) * (srRef / 2);
       if (freq < MIN_FREQ || freq > MAX_FREQ) continue;
       const col = Math.min(COLS - 1, Math.max(0, Math.floor(freqToNorm(freq) * COLS)));
       if (bins[i] > colMax[col]) colMax[col] = bins[i];
@@ -231,7 +261,7 @@ export default function FrequencyAnalysis() {
     }
     return pts;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bins, plotW, plotH, refreshTick, resolution]);
+  }, [bins, plotW, plotH, refreshTick, resolution, sr, realSpectrum]);
 
   const spectrumD = useMemo(() => smoothPath(curvePts), [curvePts]);
   const areaD = useMemo(() => {
@@ -317,6 +347,7 @@ export default function FrequencyAnalysis() {
           </View>
         </View>
 
+        {isRealSpectrum ? null : (
         <View style={styles.autoRow}>
           <View style={styles.autoInfo}>
             <MaterialIcons name={autoRefresh ? 'sync' : 'sync-disabled'} size={14} color={autoRefresh ? colors.signalActive : colors.textMuted} />
@@ -345,10 +376,14 @@ export default function FrequencyAnalysis() {
             <Text style={styles.refreshBtnText}>{t('fft.refreshBtn')}</Text>
           </Pressable>
         </View>
+        )}
 
         {/* Spectrum visualization */}
         <View style={styles.spectrumHeader}>
           <Text style={styles.sectionLabel}>{t('fft.spectrumTitle')}</Text>
+          <Text style={[styles.srcBadge, isRealSpectrum && styles.srcBadgeReal]}>
+            {isRealSpectrum ? t('fft.spectrumSourceRecord') : t('fft.spectrumSourceDemo')}
+          </Text>
           <Pressable style={styles.overlayToggle} onPress={() => setShowEqOverlay(!showEqOverlay)}>
             <MaterialIcons
               name={showEqOverlay ? 'visibility' : 'visibility-off'}
@@ -599,6 +634,12 @@ const styles = StyleSheet.create({
   },
   autoInfo: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   autoLabel: { color: colors.textPrimary, fontSize: 12, fontWeight: '600' },
+  srcBadge: {
+    fontSize: 10, fontWeight: '700', color: colors.textMuted,
+    paddingHorizontal: 6, paddingVertical: 2,
+    borderRadius: 6, borderWidth: 1, borderColor: colors.surfaceBorder, overflow: 'hidden',
+  },
+  srcBadgeReal: { color: colors.signalActive, borderColor: colors.signalActive },
   fpsBadge: {
     paddingHorizontal: 8,
     paddingVertical: 3,

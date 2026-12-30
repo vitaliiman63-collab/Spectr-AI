@@ -734,7 +734,11 @@ export default function EditorScreen() {
   };
 
   const openFftScreen = () => {
-    router.push('/frequency-analysis');
+    if (activeAudioUri) {
+      router.push({ pathname: '/frequency-analysis', params: { uri: activeAudioUri } });
+    } else {
+      router.push('/frequency-analysis');
+    }
   };
 
   const openTemplateEditor = () => {

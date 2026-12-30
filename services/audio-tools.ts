@@ -147,6 +147,61 @@ export async function changeSpeedWav(uri: string, rate: number): Promise<AudioTo
 
 const BAND_EDGES = [0, 250, 1000, 4000, 12000, 26000];
 
+export interface PowerSpectrumResult {
+  bins: number[];
+  sampleRate: number;
+  windowsUsed: number;
+}
+
+// Усреднённый спектр мощности по записи: несколько окон с реальным окном анализа,
+// FFT fft.js, средняя мощность по бинам, результат в дБ (кламп -100..0).
+export async function computePowerSpectrum(
+  uri: string,
+  fftSize = 1024,
+  window: 'hann' | 'hamming' | 'blackman' = 'hann'
+): Promise<PowerSpectrumResult> {
+  const wav = await ensureWavUri(uri);
+  const { samples, sampleRate } = await readSamples(wav);
+  const N = fftSize;
+  const half = N / 2 + 1;
+  const win = new Float32Array(N);
+  let winSum2 = 0;
+  for (let i = 0; i < N; i++) {
+    const x = i / (N - 1);
+    let w: number;
+    if (window === 'hamming') w = 0.54 - 0.46 * Math.cos(2 * Math.PI * x);
+    else if (window === 'blackman') w = 0.42 - 0.5 * Math.cos(2 * Math.PI * x) + 0.08 * Math.cos(4 * Math.PI * x);
+    else w = 0.5 - 0.5 * Math.cos(2 * Math.PI * x);
+    win[i] = w;
+    winSum2 += w * w;
+  }
+  const total = samples.length;
+  const acc = new Float64Array(half);
+  let used = 0;
+  if (total >= N) {
+    const maxWindows = 24;
+    const step = Math.max(Math.floor(N / 2), Math.floor((total - N) / Math.max(1, maxWindows - 1)));
+    const re = new Float32Array(N), im = new Float32Array(N);
+    const fft = new Fft(N);
+    let off = 0;
+    while (off + N <= total && used < maxWindows) {
+      for (let i = 0; i < N; i++) { re[i] = samples[off + i] * win[i]; im[i] = 0; }
+      fft.transform(re, im);
+      for (let k = 1; k < half; k++) acc[k] += re[k] * re[k] + im[k] * im[k];
+      used++;
+      off += step;
+    }
+  }
+  const bins: number[] = new Array(half);
+  bins[0] = -100;
+  for (let k = 1; k < half; k++) {
+    const p = used > 0 ? acc[k] / used / winSum2 : 0;
+    bins[k] = Math.max(-100, Math.min(0, 10 * Math.log10(Math.max(1e-12, p))));
+  }
+  diagLog('fx', `power N:${N} win:${window} sr:${sampleRate} used:${used}`);
+  return { bins, sampleRate, windowsUsed: used };
+}
+
 export async function analyzeWavSpectrum(uri: string, cols = 72): Promise<SpectrumResult> {
   const { samples, sampleRate } = await readSamples(uri);
   const N = 2048;
