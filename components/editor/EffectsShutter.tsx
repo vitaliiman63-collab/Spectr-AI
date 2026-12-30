@@ -231,6 +231,11 @@ export function EffectsShutter({
             const sliderMin = Math.round((isLog ? Math.log2(param.min) : param.min) * sliderScale);
             const sliderMax = Math.round((isLog ? Math.log2(param.max) : param.max) * sliderScale);
             const sliderValue = Math.round((isLog ? Math.log2(currentValue) : currentValue) * sliderScale);
+            const currentIndex = param.steps.reduce(
+              (closest, step, idx) =>
+                Math.abs(step - currentValue) < Math.abs(param.steps[closest] - currentValue) ? idx : closest,
+              0
+            );
             return (
               <View key={param.id} style={styles.paramColumn}>
                 <View style={styles.paramHead}>
