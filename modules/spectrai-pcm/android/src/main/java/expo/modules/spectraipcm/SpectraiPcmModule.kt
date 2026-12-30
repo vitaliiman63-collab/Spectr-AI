@@ -203,7 +203,7 @@ class SpectraiPcmModule : Module() {
             }
           }
           dec.releaseOutputBuffer(outIdx, false)
-          if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
+          if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outputDone = true
         } else if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
           val of = dec.outputFormat
           if (of.containsKey(MediaFormat.KEY_SAMPLE_RATE)) sampleRate = of.getInteger(MediaFormat.KEY_SAMPLE_RATE)
@@ -260,7 +260,6 @@ class SpectraiPcmModule : Module() {
     AsyncFunction("decodeToWav") { uri: String, maxDurationSec: Int ->
       decodeToWavInternal(uri, maxDurationSec)
     }
-    Name("SpectraiPcm")
 
     Function("start") { rate: Int ->
       stopInternal()
