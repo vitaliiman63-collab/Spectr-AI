@@ -48,11 +48,8 @@ export function DragSlider({ value, min = 0, max = 100, color = colors.accentPri
       onPanResponderGrant: (e) => {
         const pageX = e.nativeEvent.pageX as number;
         diagLog('ui', `slider:grant x:${Math.round(pageX)} w:${Math.round(widthRef.current)}`);
-        const loc = e.nativeEvent.locationX as number | undefined;
-        if (typeof loc === 'number' && Number.isFinite(loc) && loc > 1 && loc <= widthRef.current + 8) {
-          viewXRef.current = pageX - loc;
-        }
-        calibrate();
+        // viewX берём только из measureInWindow/onLayout: locationX на Android
+        // бывает неверным (урок про locationX) и давал прыжок при первом касании.
         updateFromPageX(pageX);
       },
       onPanResponderMove: (e) => {
