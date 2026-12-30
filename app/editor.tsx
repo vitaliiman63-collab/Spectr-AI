@@ -9,6 +9,7 @@ import { useServerOptional } from '@/contexts/ServerContext';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { WaveformTimeline } from '@/components/editor/WaveformTimeline';
 import { getWaveLevels, saveWaveLevels } from '@/hooks/useAudioRecorder';
+import { applyGainWav, normalizeWav, reverseWav, fadeInOutWav, analyzeWavSpectrum, isWavUri } from '@/services/audio-tools';
 import { enhanceWavUri } from '@/services/audio-enhance';
 import { diagLog } from '@/services/diagnostics';
 import { AICleanPanel } from '@/components/editor/AICleanPanel';
@@ -107,6 +108,7 @@ export default function EditorScreen() {
 
   // Реальные уровни записи (из движка) для волны таймлайна вместо демо-данных.
   const [realWaveData, setRealWaveData] = useState<number[] | null>(null);
+  const [spectrumData, setSpectrumData] = useState<number[][] | null>(null);
   useEffect(() => {
     let cancelled = false;
     if (!activeAudioUri) {
@@ -118,6 +120,23 @@ export default function EditorScreen() {
         setRealWaveData(levels);
       }
     });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeAudioUri]);
+  // Честная спектрограмма из PCM текущего файла (WAV); для m4a — пустая сетка.
+  useEffect(() => {
+    let cancelled = false;
+    if (!activeAudioUri || !isWavUri(activeAudioUri)) {
+      setSpectrumData(null);
+      return;
+    }
+    analyzeWavSpectrum(activeAudioUri, 72)
+      .then((res) => { if (!cancelled) setSpectrumData(res.data); })
+      .catch(() => {
+        if (!cancelled) setSpectrumData(null);
+        diagLog('fx', 'spectrumFail');
+      });
     return () => {
       cancelled = true;
     };
@@ -357,13 +376,50 @@ export default function EditorScreen() {
     );
   };
 
-  const handleApplyEffect = (effectId: string, _effectParams?: Record<string, number>) => {
+  const handleApplyEffect = (effectId: string, effectParams?: Record<string, number>) => {
     if (effectId === 'cut') {
       if (!activeRegion) {
         showAlert(t('editor.cutNoSelTitle'), t('editor.cutNoSelMsg'));
         return;
       }
       doCut(activeRegion);
+      return;
+    }
+    // Реальные DSP-эффекты для WAV: каждый клик — новый проход по последнему результату.
+    if (effectId === 'amplify' || effectId === 'normalize' || effectId === 'reverse' || effectId === 'fade') {
+      const src = activeAudioUri;
+      if (!src) {
+        showAlert(t('editor.fxNoFileTitle'), t('editor.fxNoFileMsg'));
+        return;
+      }
+      if (!isWavUri(src)) {
+        diagLog('fx', `skip:not-wav:${effectId}`);
+        showAlert(t('editor.fxWavOnlyTitle'), t('editor.fxWavOnlyMsg'));
+        return;
+      }
+      void (async () => {
+        try {
+          let res;
+          switch (effectId) {
+            case 'amplify': res = await applyGainWav(src, effectParams?.gain ?? 6); break;
+            case 'normalize': res = await normalizeWav(src, effectParams?.target ?? -1); break;
+            case 'reverse': res = await reverseWav(src); break;
+            case 'fade': res = await fadeInOutWav(src, effectParams?.duration ?? 500, effectParams?.type ?? 2); break;
+            default: return;
+          }
+          setEnhancedUri(res.uri);
+          await saveWaveLevels(res.uri, res.levels);
+          diagLog('fx', `applied:${effectId} peak:${res.peakBefore.toFixed(2)}->${res.peakAfter.toFixed(2)} clip:${res.clippedPct.toFixed(1)}%`);
+          showAlert(
+            t('editor.fxDoneTitle'),
+            t('editor.fxDoneMsg', { db: res.gainDb.toFixed(1), peak: res.peakAfter.toFixed(2), clip: res.clippedPct.toFixed(1) })
+          );
+        } catch (e) {
+          const reason = e instanceof Error ? e.message.slice(0, 100) : 'unknown';
+          diagLog('fx', `failed:${effectId}:${reason}`, 'error');
+          showAlert(t('editor.fxFailTitle'), t('editor.fxFailMsg', { reason }));
+        }
+      })();
       return;
     }
     setUndoStack((prev) => [...prev, effectId]);
@@ -1105,6 +1161,7 @@ export default function EditorScreen() {
           manualPlayheadTime={playheadTime}
           freqZoomRange={freqZoomRange}
           onFreqZoomChange={setFreqZoomRange}
+          spectrumData={spectrumData ?? undefined}
         />
 
         <View style={styles.paddedGroup}>

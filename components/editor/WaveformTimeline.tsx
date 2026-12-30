@@ -33,6 +33,7 @@ interface Props {
   onFreqZoomChange?: (range: 'full' | 'low' | 'mid' | 'high') => void;
   waveData?: number[];
   markerTimes?: number[];
+  spectrumData?: number[][];
 }
 
 export type { SelectionRegion } from '@/hooks/useTimeline';
@@ -100,6 +101,7 @@ export function WaveformTimeline({
   onFreqZoomChange,
   waveData,
   markerTimes,
+  spectrumData,
 }: Props) {
   const { t } = useLanguage();
   const [detailWidth, setDetailWidth] = useState(300);
@@ -293,23 +295,16 @@ export function WaveformTimeline({
     [waveData, mockWaveData]
   );
 
-  const frequencyData = useMemo(() => {
-    const cols = 280;
+  // Реальный спектр из PCM (если передан) вместо демо-кривой; без данных — пустая сетка.
+  const frequencyData = useMemo<number[][] | null>(
+    () => (spectrumData && spectrumData.length >= 4 ? spectrumData : null),
+    [spectrumData]
+  );
+  const emptyFreqData = useMemo(() => {
     const data: number[][] = [];
-    for (let i = 0; i < cols; i++) {
-      const col: number[] = [];
-      for (let b = 0; b < FREQ_BANDS; b++) {
-        const base = Math.sin(i * 0.08 + b * 1.2) * 0.35 + 0.4;
-        const noise = Math.random() * 0.25;
-        const markerBoost = MOCK_MARKERS.some((m) => Math.abs(i - (m.timeSeconds / totalDuration) * cols) < 2)
-          ? (b === 1 || b === 2 ? 0.35 : 0.15)
-          : 0;
-        col.push(Math.max(0, Math.min(1, base + noise + markerBoost)));
-      }
-      data.push(col);
-    }
+    for (let i = 0; i < 64; i++) data.push([0, 0, 0, 0, 0]);
     return data;
-  }, [totalDuration]);
+  }, []);
 
   const overviewBars = useMemo(() => {
     const target = 100;
@@ -388,11 +383,12 @@ export function WaveformTimeline({
   }, [regions, waveformData, detailWidth, viewStart, visibleRange, activeRegionId, applyZoom]);
 
   const freqVisible = useMemo(() => {
-    if (zoomLevel === 1) return frequencyData;
-    const startIdx = Math.floor(viewStart * frequencyData.length);
-    const endIdx = Math.ceil(viewEnd * frequencyData.length);
-    return frequencyData.slice(startIdx, endIdx);
-  }, [frequencyData, viewStart, viewEnd, zoomLevel]);
+    const src = frequencyData ?? emptyFreqData;
+    if (zoomLevel === 1) return src;
+    const startIdx = Math.floor(viewStart * src.length);
+    const endIdx = Math.ceil(viewEnd * src.length);
+    return src.slice(startIdx, endIdx);
+  }, [frequencyData, emptyFreqData, viewStart, viewEnd, zoomLevel]);
   const freqBandFilter = useCallback((b: number) => {
     if (freqZoomRange === 'low') return b <= 1;
     if (freqZoomRange === 'mid') return b >= 1 && b <= 3;

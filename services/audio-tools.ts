@@ -1,0 +1,153 @@
+import * as FileSystem from 'expo-file-system';
+import { diagLog } from '@/services/diagnostics';
+import { b64decode, b64encode, parseWav, buildWav, Fft } from './audio-enhance';
+
+export interface AudioToolResult {
+  uri: string;
+  levels: number[];
+  gainDb: number;
+  clippedPct: number;
+  peakBefore: number;
+  peakAfter: number;
+  durationSec: number;
+}
+
+export interface SpectrumResult {
+  cols: number;
+  bands: number;
+  data: number[][];
+}
+
+export function isWavUri(uri: string): boolean {
+  return /\.wav$/i.test(uri || '');
+}
+
+function computeLevels(samples: Float32Array, sampleRate: number): number[] {
+  const levels: number[] = [];
+  const step = Math.max(1, Math.floor(sampleRate / 10));
+  let acc = 0, cnt = 0;
+  const push = () => {
+    const r = Math.sqrt(acc / cnt);
+    levels.push(Math.max(0, Math.min(1, r / 0.35)));
+    acc = 0; cnt = 0;
+  };
+  for (let i = 0; i < samples.length; i++) {
+    acc += samples[i] * samples[i]; cnt++;
+    if (cnt >= step) push();
+  }
+  if (cnt > 0) push();
+  return levels;
+}
+
+async function readSamples(uri: string): Promise<{ samples: Float32Array; sampleRate: number }> {
+  const b64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+  return parseWav(b64decode(b64));
+}
+
+async function writeSamples(samples: Float32Array, sampleRate: number, tag: string): Promise<string> {
+  const dir = FileSystem.cacheDirectory || 'file://';
+  const outUri = `${dir}spectrai_${tag}_${Date.now()}.wav`;
+  await FileSystem.writeAsStringAsync(outUri, b64encode(buildWav(samples, sampleRate)), { encoding: FileSystem.EncodingType.Base64 });
+  return outUri;
+}
+
+export async function applyGainWav(uri: string, gainDb: number): Promise<AudioToolResult> {
+  const { samples, sampleRate } = await readSamples(uri);
+  const g = Math.pow(10, gainDb / 20);
+  let peakBefore = 0, peakAfter = 0, clipped = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const a = Math.abs(samples[i]); if (a > peakBefore) peakBefore = a;
+    let v = samples[i] * g;
+    if (v > 1 || v < -1) { clipped++; v = Math.max(-1, Math.min(1, v)); }
+    samples[i] = v;
+    const b = Math.abs(v); if (b > peakAfter) peakAfter = b;
+  }
+  const levels = computeLevels(samples, sampleRate);
+  const outUri = await writeSamples(samples, sampleRate, 'gain');
+  const clippedPct = (clipped / Math.max(1, samples.length)) * 100;
+  diagLog('fx', `gain ${gainDb.toFixed(1)}dB clip:${clippedPct.toFixed(2)}% peak:${peakBefore.toFixed(2)}->${peakAfter.toFixed(2)} ${outUri.slice(-36)}`);
+  return { uri: outUri, levels, gainDb, clippedPct, peakBefore, peakAfter, durationSec: samples.length / sampleRate };
+}
+
+export async function normalizeWav(uri: string, targetDb: number): Promise<AudioToolResult> {
+  const { samples, sampleRate } = await readSamples(uri);
+  let peakBefore = 0;
+  for (let i = 0; i < samples.length; i++) { const a = Math.abs(samples[i]); if (a > peakBefore) peakBefore = a; }
+  const curDb = peakBefore > 0 ? 20 * Math.log10(peakBefore) : -120;
+  const gainDb = Math.max(-24, Math.min(24, targetDb - curDb));
+  return applyGainWav(uri, gainDb);
+}
+
+export async function reverseWav(uri: string): Promise<AudioToolResult> {
+  const { samples, sampleRate } = await readSamples(uri);
+  samples.reverse();
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) { const a = Math.abs(samples[i]); if (a > peak) peak = a; }
+  const levels = computeLevels(samples, sampleRate);
+  const outUri = await writeSamples(samples, sampleRate, 'rev');
+  diagLog('fx', `reverse len:${(samples.length / sampleRate).toFixed(1)}s ${outUri.slice(-36)}`);
+  return { uri: outUri, levels, gainDb: 0, clippedPct: 0, peakBefore: peak, peakAfter: peak, durationSec: samples.length / sampleRate };
+}
+
+export async function fadeInOutWav(uri: string, durationMs: number, type: number): Promise<AudioToolResult> {
+  const { samples, sampleRate } = await readSamples(uri);
+  const len = samples.length;
+  const n = Math.max(1, Math.min(len, Math.floor((sampleRate * Math.max(0, durationMs)) / 1000)));
+  for (let i = 0; i < n && i < len; i++) {
+    const k = i / n;
+    if (type === 0 || type === 2) samples[i] *= k;
+    const j = len - 1 - i;
+    if ((type === 1 || type === 2) && j >= 0) samples[j] *= k;
+  }
+  let peak = 0;
+  for (let i = 0; i < len; i++) { const a = Math.abs(samples[i]); if (a > peak) peak = a; }
+  const levels = computeLevels(samples, sampleRate);
+  const outUri = await writeSamples(samples, sampleRate, 'fade');
+  diagLog('fx', `fade type:${type} ${durationMs}ms ${outUri.slice(-36)}`);
+  return { uri: outUri, levels, gainDb: 0, clippedPct: 0, peakBefore: peak, peakAfter: peak, durationSec: len / sampleRate };
+}
+
+const BAND_EDGES = [0, 250, 1000, 4000, 12000, 26000];
+
+export async function analyzeWavSpectrum(uri: string, cols = 72): Promise<SpectrumResult> {
+  const { samples, sampleRate } = await readSamples(uri);
+  const N = 2048;
+  const fft = new Fft(N);
+  const half = N / 2 + 1;
+  const win = new Float32Array(N);
+  let winSum2 = 0;
+  for (let i = 0; i < N; i++) { win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (N - 1)); winSum2 += win[i] * win[i]; }
+  const binHz = sampleRate / N;
+  const bandBins: number[][] = [];
+  for (let b = 0; b < BAND_EDGES.length - 1; b++) {
+    const lo = Math.min(half - 1, Math.max(1, Math.floor(BAND_EDGES[b] / binHz)));
+    const hi = Math.min(half - 1, Math.max(lo + 1, Math.floor(BAND_EDGES[b + 1] / binHz)));
+    const arr: number[] = [];
+    for (let k = lo; k <= hi; k++) arr.push(k);
+    bandBins.push(arr);
+  }
+  const total = samples.length;
+  const data: number[][] = [];
+  if (total < N) {
+    for (let c = 0; c < cols; c++) data.push([0, 0, 0, 0, 0]);
+    return { cols, bands: 5, data };
+  }
+  const step = Math.max(1, Math.floor((total - N) / Math.max(1, cols - 1)));
+  const re = new Float32Array(N), im = new Float32Array(N);
+  for (let c = 0; c < cols; c++) {
+    const off = Math.min(total - N, c * step);
+    for (let i = 0; i < N; i++) { re[i] = samples[off + i] * win[i]; im[i] = 0; }
+    fft.transform(re, im);
+    const col: number[] = [];
+    for (let b = 0; b < 5; b++) {
+      let acc = 0;
+      for (const k of bandBins[b]) acc += re[k] * re[k] + im[k] * im[k];
+      const p = acc / winSum2;
+      const db = 10 * Math.log10(Math.max(1e-12, p));
+      col.push(Math.max(0, Math.min(1, (db + 63) / 63)));
+    }
+    data.push(col);
+  }
+  diagLog('fx', `spectrum ${cols}x5 sr:${sampleRate} ${uri.slice(-36)}`);
+  return { cols, bands: 5, data };
+}

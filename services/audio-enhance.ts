@@ -283,3 +283,5 @@ export async function enhanceWavUri(
   diagLog('enh', `done ${((Date.now() - t0) / 1000).toFixed(1)}s quiet:-${removedDb.toFixed(1)}dB uri:${outUri.slice(-40)}`);
   return { uri: outUri, levels, durationSec: len / sampleRate, removedDb };
 }
+
+export { b64decode, b64encode, parseWav, buildWav, Fft };
