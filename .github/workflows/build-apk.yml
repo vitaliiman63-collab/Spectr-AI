@@ -55,12 +55,13 @@ jobs:
           p = 'android/gradle.properties'
           s = open(p).read()
           s = re.sub(r'(?m)^systemProp\.[^\n]*\n', '', s)
+          s = re.sub(r'(?m)^reactNativeArchitectures=.*$', 'reactNativeArchitectures=arm64-v8a', s)
           props = [
               'systemProp.javax.xml.parsers.SAXParserFactory=com.sun.org.apache.xerces.internal.jaxp.SAXParserFactoryImpl',
               'systemProp.javax.xml.parsers.DocumentBuilderFactory=com.sun.org.apache.xerces.internal.jaxp.DocumentBuilderFactoryImpl',
               'systemProp.javax.xml.transform.TransformerFactory=com.sun.org.apache.xalan.internal.xsltc.trax.TransformerFactoryImpl',
           ]
-          s = (s.rstrip('\n') + '\n' if s.strip() else '') + ''.join(x + '\n' for x in props)
+          s = (s.rstrip('\n') + '\n' if s.strip() else '') + ''.join(x + '\n' for x in props) + 'reactNativeArchitectures=arm64-v8a\n'
           open(p, 'w').write(s)
           print('gradle.properties tail:')
           print(''.join(s.splitlines(keepends=True)[-6:]))
@@ -86,11 +87,11 @@ jobs:
           restore-keys: gradle-
         continue-on-error: true
 
-      - name: Сборка APK
+      - name: Сборка APK (только arm64-v8a — для телефонов)
         run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/ci-gradle.log"
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/ci-gradle.log"
           test ${PIPESTATUS[0]} -eq 0
 
       - name: Хвост лога сборки в ветку ci-logs
