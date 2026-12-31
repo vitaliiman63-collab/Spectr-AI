@@ -50,11 +50,31 @@ jobs:
 
       - name: Фикс SAX-парсера (Expo SDK 53, expo/expo#36229)
         run: |
-          {
-            echo 'systemProp.javax.xml.parsers.SAXParserFactory=com.sun.org.apache.xerces.internal.jaxp.SAXParserFactoryImpl'
-            echo 'systemProp.javax.xml.parsers.DocumentBuilderFactory=com.sun.org.apache.xerces.internal.jaxp.DocumentBuilderFactoryImpl'
-            echo 'systemProp.javax.xml.transform.TransformerFactory=com.sun.org.apache.xalan.internal.xsltc.trax.TransformerFactoryImpl'
-          } >> android/gradle.properties
+          python3 - <<'PY'
+          import re
+          p = 'android/gradle.properties'
+          s = open(p).read()
+          s = re.sub(r'(?m)^systemProp\.[^\n]*\n', '', s)
+          props = [
+              'systemProp.javax.xml.parsers.SAXParserFactory=com.sun.org.apache.xerces.internal.jaxp.SAXParserFactoryImpl',
+              'systemProp.javax.xml.parsers.DocumentBuilderFactory=com.sun.org.apache.xerces.internal.jaxp.DocumentBuilderFactoryImpl',
+              'systemProp.javax.xml.transform.TransformerFactory=com.sun.org.apache.xalan.internal.xsltc.trax.TransformerFactoryImpl',
+          ]
+          s = (s.rstrip('\n') + '\n' if s.strip() else '') + ''.join(x + '\n' for x in props)
+          open(p, 'w').write(s)
+          print('gradle.properties tail:')
+          print(''.join(s.splitlines(keepends=True)[-6:]))
+          PY
+
+      - name: Пин ONNX Runtime вместо latest.integration
+        run: |
+          F=$(find node_modules -path '*onnxruntime-react-native/android/build.gradle' | head -1)
+          echo "module file: $F"
+          if [ -n "$F" ]; then
+            sed -i 's#onnxruntime-android-qnn:latest.integration@aar#onnxruntime-android-qnn:1.29.0@aar#' "$F"
+            sed -i 's#onnxruntime-android:latest.integration@aar#onnxruntime-android:1.32.0@aar#' "$F"
+            grep -n 'onnxruntime-android' "$F" || true
+          fi
 
       - name: Кэш Gradle
         uses: actions/cache@v4
@@ -79,7 +99,15 @@ jobs:
           git config user.email "actions@github.com"
           git config user.name "github-actions-bot"
           git checkout -B ci-logs
-          tail -c 60000 "$GITHUB_WORKSPACE/ci-gradle.log" > ci-last.log
+          {
+            echo "=== run ${{ github.run_number }} $(date -u +%FT%TZ) ==="
+            echo '===== android/gradle.properties ====='
+            cat android/gradle.properties 2>/dev/null || true
+            echo '===== onnxruntime pin ====='
+            grep -n 'onnxruntime-android' node_modules/onnxruntime-react-native/android/build.gradle 2>/dev/null || true
+            echo '===== gradle log tail ====='
+            tail -c 50000 "$GITHUB_WORKSPACE/ci-gradle.log" 2>/dev/null || true
+          } > ci-last.log
           git add ci-last.log
           git commit -m "ci log run ${{ github.run_number }}"
           git push --force origin ci-logs
