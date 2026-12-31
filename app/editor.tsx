@@ -1354,10 +1354,8 @@ export default function EditorScreen() {
             setPreviewingId(null);
             setIsPlaying(false);
             if (audioPlayer.isLoaded) audioPlayer.pause();
-            showAlert(t('editor.previewStoppedTitle'), t('editor.previewStoppedMsg'));
           } else {
             setPreviewingId(effectId);
-            const scopeLabel = scope === 'selection' ? t('editor.previewScopeSelection') : t('editor.previewScopeFull');
             if (scope === 'selection' && activeRegion) {
               setPlayheadTime(activeRegion.startTime);
               if (audioPlayer.isLoaded) audioPlayer.seek(Math.max(0, virtualToRawMs(cutRanges, activeRegion.startTime * 1000)));
@@ -1367,10 +1365,6 @@ export default function EditorScreen() {
             }
             setIsPlaying(true);
             if (audioPlayer.isLoaded) audioPlayer.play();
-            showAlert(
-              t('editor.previewPlayingTitle'),
-              t('editor.previewPlayingMsg', { scope: scopeLabel, name: effectId })
-            );
           }
         }}
         isPreviewingId={previewingId}
