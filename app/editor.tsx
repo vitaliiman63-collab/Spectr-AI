@@ -1392,7 +1392,11 @@ export default function EditorScreen() {
           <View
             style={[
               styles.aiSideCard,
-              { width: aiCardW, bottom: aiProfilesOpen ? 168 : 104 },
+              {
+                width: aiCardW,
+                bottom: aiProfilesOpen ? 168 : 104,
+                maxHeight: aiProfilesOpen ? 620 : 420,
+              },
               shutterSide === 'right' ? { right: 86 } : { left: 86 },
             ]}
           >

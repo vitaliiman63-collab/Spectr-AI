@@ -152,7 +152,12 @@ export function AICleanPanel({
         </Pressable>
 
         {profilesOpen ? (
-          <View style={styles.profilesList}>
+          <ScrollView
+            style={styles.profilesScroll}
+            contentContainerStyle={styles.profilesList}
+            nestedScrollEnabled
+            showsVerticalScrollIndicator={false}
+          >
             {aiState.profiles.map((profile) => (
               <ProfileCard
                 key={profile.id}
@@ -163,7 +168,7 @@ export function AICleanPanel({
                 t={t}
               />
             ))}
-          </View>
+          </ScrollView>
         ) : null}
       </View>
 
@@ -327,6 +332,7 @@ const styles = StyleSheet.create({
   profilesHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   profilesTitle: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
   profilesList: { gap: spacing.sm },
+  profilesScroll: { maxHeight: 200 },
   profileCard: {
     backgroundColor: colors.surfaceElevated, borderRadius: borderRadius.sm,
     padding: spacing.sm + 4, borderWidth: 1, borderColor: 'transparent',
