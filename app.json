@@ -34,7 +34,8 @@
           "backgroundColor": "#1D1F1D"
         }
       ],
-      "expo-web-browser"
+      "expo-web-browser",
+      "./plugins/remove-mlkit"
     ],
     "experiments": {
       "typedRoutes": true,
