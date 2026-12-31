@@ -2082,7 +2082,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.55)', zIndex: 65,
   },
   aiSideCard: {
-    position: 'absolute', zIndex: 70, bottom: 104, maxHeight: 420,
+    position: 'absolute', zIndex: 70,
     backgroundColor: colors.surface, borderRadius: borderRadius.lg,
     borderWidth: 1, borderColor: colors.surfaceBorder,
     padding: 12,
