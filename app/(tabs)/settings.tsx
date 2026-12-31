@@ -508,17 +508,17 @@ export default function SettingsScreen() {
               <View style={styles.miRow}>
                 <MaterialIcons name="memory" size={12} color={colors.textMuted} />
                 <Text style={styles.miLabel}>Модель:</Text>
-                <Text style={styles.miValue}>SpectrAI Neural v1.0</Text>
+                <Text style={styles.miValue}>GTCRN (нейро-очистка)</Text>
               </View>
               <View style={styles.miRow}>
                 <MaterialIcons name="architecture" size={12} color={colors.textMuted} />
                 <Text style={styles.miLabel}>Арх:</Text>
-                <Text style={styles.miValue}>CNN + LSTM гибрид · 12.4 МБ</Text>
+                <Text style={styles.miValue}>GTCRN · 523 КБ · ONNX</Text>
               </View>
               <View style={styles.miRow}>
                 <MaterialIcons name="speed" size={12} color={colors.textMuted} />
                 <Text style={styles.miLabel}>Задержка:</Text>
-                <Text style={styles.miValue}>{'< 80 мс/кадр'}</Text>
+                <Text style={styles.miValue}>{'локально, в реальном времени'}</Text>
               </View>
             </View>
           </View>

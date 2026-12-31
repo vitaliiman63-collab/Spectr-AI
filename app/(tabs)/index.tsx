@@ -135,7 +135,7 @@ export default function StudioScreen() {
         type: 'ai_model_profile',
         exportedAt: new Date().toISOString(),
         datasetSize: datasetCount,
-        modelSize: '12.4 MB',
+        modelSize: 'GTCRN: 523 KB',
         preferences: {
           denoise: 0.7,
           voice: 0.85,

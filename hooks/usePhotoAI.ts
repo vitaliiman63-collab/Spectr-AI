@@ -26,7 +26,7 @@ const INITIAL: PhotoAIState = {
   datasetCount: 0,
   processedFrames: 0,
   artifactsFound: 0,
-  modelVersion: 'Photo Neural v1.0',
+  modelVersion: 'Демо-детекция v1.0',
   lastTrained: null,
 };
 
@@ -87,7 +87,7 @@ const initOnce = () => {
       try {
         const parsed = JSON.parse(data);
         if (parsed && typeof parsed === 'object') {
-          currentState = { ...INITIAL, ...parsed };
+          currentState = { ...INITIAL, ...parsed, modelVersion: INITIAL.modelVersion };
           notify();
         }
       } catch {}
