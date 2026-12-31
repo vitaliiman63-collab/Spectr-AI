@@ -45,9 +45,9 @@ export function useAudioEditor() {
       const res = engine === 'neural'
         ? await neuralEnhanceWavUri(await ensureWavUri(uri), strength, (p01) => setProcessProgress(p01 * 100))
         : await enhanceWavUri(await ensureWavUri(uri), strength, (p01) => setProcessProgress(p01 * 100), opts);
-      // Автонормализация: после очистки выравниваем громкость до −1 дБ пика,
-      // чтобы тихие записи звучали громче и ровнее (переключается в AI-панели).
-      if (aiState?.autoNormalize !== false) {
+      // Нейро-модель автоматически выравнивает громкость после очистки
+      // до −1 дБ пика — без кнопок и настроек. Классика остаётся как была.
+      if (engine === 'neural') {
         try {
           const norm = await normalizeWav(res.uri, -1);
           diagLog('enh', `auto-normalize ${norm.gainDb.toFixed(1)}dB -> peak -1dB ${norm.uri.slice(-36)}`);
@@ -99,9 +99,6 @@ export function useAudioEditor() {
     await updateAIState((prev) => ({ ...prev, autoMode: !prev.autoMode }));
   }, [updateAIState]);
 
-  const toggleAutoNormalize = useCallback(async () => {
-    await updateAIState((prev) => ({ ...prev, autoNormalize: !prev.autoNormalize }));
-  }, [updateAIState]);
 
   const createProfile = useCallback(async (name: string, settings: NoiseProfile['settings']) => {
     const profile: NoiseProfile = {
@@ -134,7 +131,6 @@ export function useAudioEditor() {
     rateSatisfaction,
     updatePreference,
     toggleAutoMode,
-    toggleAutoNormalize,
     createProfile,
     getSuggestedSettings,
   };

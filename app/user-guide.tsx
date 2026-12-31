@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v16 · 31.12.2026';
+const GUIDE_VERSION = 'v17 · 31.12.2026';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -83,7 +83,7 @@ const GUIDE_RU: GuideSection[] = [
       '«Нейро-модель» — настоящая нейросеть (GTCRN: 48 тысяч параметров, файл 523 КБ), обученная отличать речь от шума. Работает полностью на устройстве, без интернета.',
       'Особенность нейро-модели: полоса до 8 кГц — верхние шипящие и «воздух» записи сужаются, голос остаётся естественным.',
       '«Сила шумоподавления» в нейро-режиме задаёт смесь: 100% — чистый результат модели, ниже — подмешивается исходный звук.',
-      '«Нормализация громкости» (кнопка под выбором движка) выравнивает громкость сразу после очистки: тихая запись поднимается до −1 дБ пикового уровня, без перегруза. По умолчанию включена, тапом выключается.',
+      '«Нейро-модель» после очистки сама выравнивает громкость до −1 дБ: тихая запись звучит громче и ровнее — без кнопок и настроек. «Классика» громкость не меняет.',
       'Нажми «Очистить звук» — обработка идёт по кадрам с индикатором прогресса, затем результат открывается в редакторе: сравни на слух.',
       'Экспорт — формат WAV или MP3 выбирается в Настройках.',
       'Вкладки и настройки редактора сохраняются автоматически — при повторном открытии всё на месте.',
@@ -202,7 +202,7 @@ const GUIDE_EN: GuideSection[] = [
       '«Classic» — spectral noise subtraction: driven by the Strength and Voice Preserve sliders and the selected profile.',
       '«Neural» — a real neural network (GTCRN: 48 thousand parameters, 523 KB file) trained to separate speech from noise. Runs fully on-device, offline.',
       'Neural model note: band up to 8 kHz — high sibilance and the «air» of the recording narrow, while the voice stays natural.',
-      '«Volume normalization» (the button below the engine switch) levels the volume right after cleanup: a quiet recording is raised to the −1 dB peak level, without overload. On by default; tap to switch off.',
+      '«Neural» levels the volume automatically after cleanup, up to −1 dB: a quiet recording sounds louder and steadier — no buttons, no settings. «Classic» leaves volume untouched.',
       'Denoise Strength in neural mode sets the blend: 100% — pure model output, lower — mixed with the original sound.',
       'Tap «Clean sound» — frame-by-frame processing with a progress bar; the result then opens in the editor: compare by ear.',
       'Export — WAV or MP3 format is chosen in Settings.',
@@ -269,8 +269,6 @@ const GUIDE_CHIPS: Array<[string, GuideChip]> = [
   ['Classic —', { icon: 'tune', color: '#3FB950' }],
   ['«Нейро-модель»', { icon: 'memory', color: '#8B949E' }],
   ['Neural Model', { icon: 'memory', color: '#8B949E' }],
-  ['«Нормализация громкости»', { icon: 'volume_up', color: '#3FB950' }],
-  ['Volume normalization', { icon: 'volume_up', color: '#3FB950' }],
   ['«Очистить звук»', { icon: 'auto-fix-high', color: '#58A6FF' }],
   ['Clean Sound', { icon: 'auto-fix-high', color: '#58A6FF' }],
   ['«AI Очистка»', { icon: 'psychology', color: '#A371F7' }],
