@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { loadAIState, saveAIState, calculateLearningProgress, suggestSettings, AILearningState, NoiseProfile } from '@/services/aiProcessor';
 import { enhanceWavUri, EnhanceResult } from '@/services/audio-enhance';
 import { neuralEnhanceWavUri } from '@/services/neural';
-import { ensureWavUri } from '@/services/audio-tools';
+import { ensureWavUri, normalizeWav } from '@/services/audio-tools';
 import { diagLog } from '@/services/diagnostics';
 
 export function useAudioEditor() {
@@ -45,6 +45,17 @@ export function useAudioEditor() {
       const res = engine === 'neural'
         ? await neuralEnhanceWavUri(await ensureWavUri(uri), strength, (p01) => setProcessProgress(p01 * 100))
         : await enhanceWavUri(await ensureWavUri(uri), strength, (p01) => setProcessProgress(p01 * 100), opts);
+      // Автонормализация: после очистки выравниваем громкость до −1 дБ пика,
+      // чтобы тихие записи звучали громче и ровнее (переключается в AI-панели).
+      if (aiState?.autoNormalize !== false) {
+        try {
+          const norm = await normalizeWav(res.uri, -1);
+          diagLog('enh', `auto-normalize ${norm.gainDb.toFixed(1)}dB -> peak -1dB ${norm.uri.slice(-36)}`);
+          res.uri = norm.uri;
+        } catch (e) {
+          diagLog('enh', `auto-normalize skipped (result kept):${e instanceof Error ? e.message.slice(0, 60) : 'unknown'}`);
+        }
+      }
       await updateAIState((prev) => ({
         ...prev,
         totalProcessed: prev.totalProcessed + 1,
@@ -88,6 +99,10 @@ export function useAudioEditor() {
     await updateAIState((prev) => ({ ...prev, autoMode: !prev.autoMode }));
   }, [updateAIState]);
 
+  const toggleAutoNormalize = useCallback(async () => {
+    await updateAIState((prev) => ({ ...prev, autoNormalize: !prev.autoNormalize }));
+  }, [updateAIState]);
+
   const createProfile = useCallback(async (name: string, settings: NoiseProfile['settings']) => {
     const profile: NoiseProfile = {
       id: `profile_${Date.now()}`,
@@ -119,6 +134,7 @@ export function useAudioEditor() {
     rateSatisfaction,
     updatePreference,
     toggleAutoMode,
+    toggleAutoNormalize,
     createProfile,
     getSuggestedSettings,
   };

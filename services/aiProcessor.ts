@@ -24,6 +24,7 @@ export interface AILearningState {
   preferredStrength: number;
   preferredVoicePreserve: number;
   autoMode: boolean;
+  autoNormalize: boolean;
   engine: 'classic' | 'neural';
   learningProgress: number;
   lastUpdated: string;
@@ -36,6 +37,7 @@ const DEFAULT_STATE: AILearningState = {
   preferredStrength: 0.65,
   preferredVoicePreserve: 0.8,
   autoMode: false,
+  autoNormalize: true,
   engine: 'classic',
   learningProgress: 0,
   lastUpdated: new Date().toISOString(),

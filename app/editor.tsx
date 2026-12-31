@@ -92,6 +92,7 @@ export default function EditorScreen() {
     rateSatisfaction,
     updatePreference,
     toggleAutoMode,
+    toggleAutoNormalize,
     setEngine,
   } = useAudioEditor();
 
@@ -1426,6 +1427,8 @@ export default function EditorScreen() {
                 onRateSatisfaction={rateSatisfaction}
                 onUpdatePreference={updatePreference}
                 onToggleAuto={toggleAutoMode}
+                autoNormalize={aiState?.autoNormalize ?? true}
+                onToggleNormalize={toggleAutoNormalize}
               />
             </View>
           </View>

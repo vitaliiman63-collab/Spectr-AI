@@ -14,6 +14,8 @@ interface Props {
   onRateSatisfaction: (profileId: string, rating: number) => void;
   onUpdatePreference: (key: 'preferredStrength' | 'preferredVoicePreserve', value: number) => void;
   onToggleAuto: () => void;
+  autoNormalize?: boolean;
+  onToggleNormalize?: () => void;
   engine?: 'classic' | 'neural';
   onSetEngine?: (engine: 'classic' | 'neural') => void;
   showProfiles?: boolean;
@@ -27,6 +29,8 @@ export function AICleanPanel({
   onProcess,
   onUpdatePreference,
   onToggleAuto,
+  autoNormalize,
+  onToggleNormalize,
   engine,
   onSetEngine,
   showProfiles,
@@ -131,6 +135,26 @@ export function AICleanPanel({
               {t('ai.engineNeural')}
             </Text>
           </Pressable>
+        </View>
+      ) : null}
+
+      {/* Auto-normalize: выравнивание громкости сразу после очистки */}
+      {onToggleNormalize ? (
+        <View style={styles.normalizeSection}>
+          <Pressable
+            style={[styles.engineButton, autoNormalize !== false && styles.engineButtonActive]}
+            onPress={onToggleNormalize}
+          >
+            <MaterialIcons
+              name={(autoNormalize ?? true) ? 'volume_up' : 'volume_off'}
+              size={14}
+              color={(autoNormalize ?? true) ? colors.background : colors.textSecondary}
+            />
+            <Text style={[styles.engineText, autoNormalize !== false && styles.engineTextActive]}>
+              {t('ai.autoNormalize')}
+            </Text>
+          </Pressable>
+          <Text style={styles.normalizeHint}>{t('ai.autoNormalizeHint')}</Text>
         </View>
       ) : null}
 
@@ -345,6 +369,8 @@ const styles = StyleSheet.create({
   engineButtonActive: { backgroundColor: colors.signalActive, borderColor: colors.signalActive },
   engineText: { color: colors.textSecondary, fontSize: 12, fontWeight: '700' },
   engineTextActive: { color: colors.background },
+  normalizeSection: { gap: spacing.xs + 2 },
+  normalizeHint: { color: colors.textMuted, fontSize: 10, lineHeight: 14 },
   processButton: {
     borderRadius: borderRadius.md, backgroundColor: colors.accentPrimary,
     paddingVertical: 14, alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
