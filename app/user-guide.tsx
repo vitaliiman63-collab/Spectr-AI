@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v14 · 31.12.2026';
+const GUIDE_VERSION = 'v15 · 31.12.2026';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -78,6 +78,7 @@ const GUIDE_RU: GuideSection[] = [
       'Вкладки «AI Очистка» и «Эффекты» — вырез, усиление, шумоподавление и другие обработки.',
       'Переключатель «Классика / Нейро-модель» в AI-карточке выбирает обработчик очистки.',
       'Список «Изученные профили» разворачивается и сворачивается тапом; при закрытии карточки он сворачивается обратно.',
+      'Тап по профилю переставляет ползунки «Сила» и «Сохранение голоса» на его настройки; звук чистится по этим ползункам.',
       '«Классика» — спектральное вычитание шума: работает по ползункам «Сила» и «Сохранение голоса» и по выбранному профилю.',
       '«Нейро-модель» — настоящая нейросеть (GTCRN: 48 тысяч параметров, файл 523 КБ), обученная отличать речь от шума. Работает полностью на устройстве, без интернета.',
       'Особенность нейро-модели: полоса до 8 кГц — верхние шипящие и «воздух» записи сужаются, голос остаётся естественным.',
@@ -196,6 +197,7 @@ const GUIDE_EN: GuideSection[] = [
       'The AI Clean and Effects tabs — cut, amplify, denoise and other processing.',
       'The «Classic / Neural» switch in the AI card chooses the cleanup processor.',
       'The «Learned profiles» list expands and collapses with a tap; closing the card collapses it back.',
+      'Tapping a profile sets the Strength and Voice Preserve sliders to its settings; cleaning uses those sliders.',
       '«Classic» — spectral noise subtraction: driven by the Strength and Voice Preserve sliders and the selected profile.',
       '«Neural» — a real neural network (GTCRN: 48 thousand parameters, 523 KB file) trained to separate speech from noise. Runs fully on-device, offline.',
       'Neural model note: band up to 8 kHz — high sibilance and the «air» of the recording narrow, while the voice stays natural.',

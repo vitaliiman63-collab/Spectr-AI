@@ -157,7 +157,11 @@ export function AICleanPanel({
                 key={profile.id}
                 profile={profile}
                 isSelected={selectedProfile === profile.id}
-                onSelect={() => setSelectedProfile(profile.id)}
+                onSelect={() => {
+                  setSelectedProfile(profile.id);
+                  onUpdatePreference('preferredStrength', profile.settings.denoiseStrength);
+                  onUpdatePreference('preferredVoicePreserve', profile.settings.voicePreserve);
+                }}
                 t={t}
               />
             ))}
