@@ -291,3 +291,31 @@ export async function analyzeWavSpectrum(uri: string, cols = 72): Promise<Spectr
   diagLog('fx', `spectrum ${cols}x5 sr:${sampleRate} ${uri.slice(-36)}`);
   return { cols, bands: 5, data };
 }
+
+export interface PeaksResult {
+  peaks: number[];
+  pps: number;
+  sampleRate: number;
+}
+
+// Честная волна: пик амплитуды на свою колонку. Колонка = интервал звука,
+// а не усреднение. pointsPerSec - плотность (по умолчанию 200 колонок в секунду).
+export async function analyzeWavPeaks(uri: string, pointsPerSec = 200): Promise<PeaksResult> {
+  const { samples, sampleRate } = await readSamples(uri);
+  const pps = Math.max(50, Math.min(1000, Math.round(pointsPerSec)));
+  const samplesPerCol = Math.max(1, Math.floor(sampleRate / pps));
+  const totalCols = Math.min(60000, Math.max(1, Math.ceil(samples.length / samplesPerCol)));
+  const peaks: number[] = [];
+  for (let c = 0; c < totalCols; c++) {
+    const s = c * samplesPerCol;
+    const e = Math.min(samples.length, s + samplesPerCol);
+    let mx = 0;
+    for (let i = s; i < e; i++) {
+      const v = Math.abs(samples[i]);
+      if (v > mx) mx = v;
+    }
+    peaks.push(mx);
+  }
+  diagLog('fx', `peaks:done cols:${totalCols} sr:${sampleRate}`);
+  return { peaks, pps: sampleRate / samplesPerCol, sampleRate };
+}

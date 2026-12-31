@@ -9,7 +9,7 @@ import { useServerOptional } from '@/contexts/ServerContext';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { WaveformTimeline } from '@/components/editor/WaveformTimeline';
 import { getWaveLevels, saveWaveLevels } from '@/hooks/useAudioRecorder';
-import { applyGainWav, normalizeWav, reverseWav, fadeInOutWav, changeSpeedWav, analyzeWavSpectrum, ensureWavUri } from '@/services/audio-tools';
+import { applyGainWav, normalizeWav, reverseWav, fadeInOutWav, changeSpeedWav, analyzeWavSpectrum, analyzeWavPeaks, ensureWavUri } from '@/services/audio-tools';
 import { enhanceWavUri } from '@/services/audio-enhance';
 import { diagLog } from '@/services/diagnostics';
 import { AICleanPanel } from '@/components/editor/AICleanPanel';
@@ -125,6 +125,7 @@ export default function EditorScreen() {
   // Реальные уровни записи (из движка) для волны таймлайна вместо демо-данных.
   const [realWaveData, setRealWaveData] = useState<number[] | null>(null);
   const [spectrumData, setSpectrumData] = useState<number[][] | null>(null);
+  const [peaksData, setPeaksData] = useState<{ peaks: number[]; pps: number } | null>(null);
   const [shutterSide, setShutterSide] = useState<'right' | 'left'>('right');
   useEffect(() => {
     let cancelled = false;
@@ -168,6 +169,29 @@ export default function EditorScreen() {
       cancelled = true;
     };
   }, [activeAudioUri]);
+  // Честная волна из PCM: пик на колонку; после эффектов - по последнему результату.
+  useEffect(() => {
+    let cancelled = false;
+    const src = enhancedUri || activeAudioUri;
+    if (!src) {
+      setPeaksData(null);
+      return;
+    }
+    const run = async () => {
+      try {
+        const wavUri = await ensureWavUri(src);
+        const res = await analyzeWavPeaks(wavUri, 200);
+        if (!cancelled) setPeaksData({ peaks: res.peaks, pps: res.pps });
+      } catch (e) {
+        if (!cancelled) setPeaksData(null);
+        diagLog('fx', `peaksFail:${e instanceof Error ? e.message.slice(0, 60) : 'unknown'}`);
+      }
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeAudioUri, enhancedUri]);
   const audioPlayer = useAudioPlayer(activeAudioUri || null);
   // Сторона шторки эффектов (правша — справа, левша — слева), читаем при каждом входе.
   useEffect(() => {
@@ -1219,6 +1243,7 @@ export default function EditorScreen() {
           freqZoomRange={freqZoomRange}
           onFreqZoomChange={setFreqZoomRange}
           spectrumData={spectrumData ?? undefined}
+          peaksData={peaksData ?? undefined}
         />
 
         <View style={styles.paddedGroup}>

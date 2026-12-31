@@ -32,6 +32,7 @@ interface Props {
   freqZoomRange?: 'full' | 'low' | 'mid' | 'high';
   onFreqZoomChange?: (range: 'full' | 'low' | 'mid' | 'high') => void;
   waveData?: number[];
+  peaksData?: { peaks: number[]; pps: number } | null;
   markerTimes?: number[];
   spectrumData?: number[][];
 }
@@ -81,24 +82,23 @@ function specColor(v: number): string {
   return 'rgb(236,88,56)';
 }
 
-// WavePad-стиль: волна — плотные вертикальные столбики без диагональных клиньев.
+// Честная волна: непрерывная огибающая - верхняя и нижняя границы одной заливкой,
+// без зазоров и "шляпок". Тишина видна тонкой линией.
 function buildWavePath(points: WavePoint[], height: number, inset = 3): string {
   if (points.length === 0) return '';
   const mid = height / 2;
   const half = Math.max(1, (height - inset * 2) / 2);
   const n = points.length;
-  const step = n > 1 ? Math.abs(points[1].x - points[0].x) : 6;
-  const gap = step >= 3 ? 1.2 : 0;
-  const barW = Math.max(1, step - gap);
   let d = '';
   for (let i = 0; i < n; i++) {
-    const { x, amp } = points[i];
-    const h = Math.max(0.5, Math.min(1, Math.abs(amp)) * half);
-    const xt = x.toFixed(2);
-    const bw = barW.toFixed(2);
-    d += `M ${xt} ${(mid - h).toFixed(2)} h ${bw} v ${(2 * h).toFixed(2)} h -${bw} Z `;
+    const h = Math.max(0.4, Math.min(1, Math.abs(points[i].amp)) * half);
+    d += `${i === 0 ? 'M' : 'L'} ${points[i].x.toFixed(2)} ${(mid - h).toFixed(2)} `;
   }
-  return d.trimEnd();
+  for (let i = n - 1; i >= 0; i--) {
+    const h = Math.max(0.4, Math.min(1, Math.abs(points[i].amp)) * half);
+    d += `L ${points[i].x.toFixed(2)} ${(mid + h).toFixed(2)} `;
+  }
+  return d + 'Z';
 }
 
 export function WaveformTimeline({
@@ -126,6 +126,7 @@ export function WaveformTimeline({
   freqZoomRange = 'full',
   onFreqZoomChange,
   waveData,
+  peaksData,
   markerTimes,
   spectrumData,
 }: Props) {
@@ -334,19 +335,23 @@ export function WaveformTimeline({
   }, []);
 
   const overviewBars = useMemo(() => {
+    const src = peaksData && peaksData.peaks.length >= 20 ? peaksData.peaks : waveformData;
+    if (!src || src.length < 10) return [] as number[];
     const target = 100;
-    const groupSize = Math.max(1, Math.floor(waveformData.length / target));
+    const groupSize = Math.max(1, Math.floor(src.length / target));
     const out: number[] = [];
     for (let i = 0; i < target; i++) {
       let peak = 0;
-      for (let j = 0; j < groupSize; j++) {
-        const v = Math.abs(waveformData[i * groupSize + j] || 0);
+      const s = i * groupSize;
+      const e = Math.min(src.length, s + groupSize);
+      for (let j = s; j < e; j++) {
+        const v = Math.abs(src[j] || 0);
         if (v > peak) peak = v;
       }
       out.push(peak);
     }
     return out;
-  }, [waveformData]);
+  }, [waveformData, peaksData]);
 
   const visibleBars = useMemo(() => {
     if (zoomLevel === 1) {
@@ -382,17 +387,69 @@ export function WaveformTimeline({
 
   const detailWavePts = useMemo(() => {
     const w = Math.max(1, Math.round(detailWidth));
+    const src = peaksData && peaksData.peaks.length >= 20 ? peaksData.peaks : null;
+    if (src) {
+      const cols = src.length;
+      const s = Math.max(0, Math.floor(viewStart * cols));
+      const e = Math.min(cols - 1, Math.ceil(viewEnd * cols));
+      const count = Math.max(1, e - s + 1);
+      const out: WavePoint[] = [];
+      if (count <= w) {
+        for (let k = 0; k < count; k++) {
+          out.push({ x: count > 1 ? (k / (count - 1)) * w : w / 2, amp: Math.abs(src[s + k] || 0) });
+        }
+      } else {
+        const per = count / w;
+        for (let px = 0; px < w; px++) {
+          const a = Math.floor(px * per) + s;
+          const b = Math.min(e, Math.floor((px + 1) * per) + s);
+          let peak = 0;
+          for (let j = a; j <= b; j++) {
+            const v = Math.abs(src[j] || 0);
+            if (v > peak) peak = v;
+          }
+          out.push({ x: px + 0.5, amp: peak });
+        }
+      }
+      return out;
+    }
     const n = Math.max(1, visibleBars.length - 1);
     return visibleBars.map((bar, i) => ({ x: (i / n) * w, amp: bar.amp }));
-  }, [visibleBars, detailWidth]);
+  }, [peaksData, viewStart, viewEnd, detailWidth, visibleBars]);
   const detailWavePath = useMemo(() => buildWavePath(detailWavePts, DETAIL_HEIGHT, 3), [detailWavePts]);
 
   const regionWavePaths = useMemo(() => {
     if (detailWidth < 4) return [] as { id: string; d: string; active: boolean }[];
     const w = Math.max(1, Math.round(detailWidth));
-    const n = waveformData.length;
     const out: { id: string; d: string; active: boolean }[] = [];
+    const psrc = peaksData && peaksData.peaks.length >= 20 ? peaksData.peaks : null;
     for (const r of regions) {
+      if (psrc) {
+        const cols = psrc.length;
+        const s0 = Math.max(0, Math.floor(r.startPercent * cols));
+        const e0 = Math.min(cols - 1, Math.ceil(r.endPercent * cols));
+        if (e0 - s0 < 1) continue;
+        const a = Math.min(1, Math.max(0, applyZoom(s0 / cols)));
+        const b = Math.min(1, Math.max(0, applyZoom(e0 / cols)));
+        const span = Math.max(0.0001, b - a);
+        const spanW = Math.max(2, Math.round(span * w));
+        const count = Math.max(2, e0 - s0 + 1);
+        const per = count / spanW;
+        const pts: WavePoint[] = [];
+        for (let px = 0; px < spanW; px++) {
+          const ja = Math.floor(s0 + px * per);
+          const jb = Math.min(e0, Math.floor(s0 + (px + 1) * per));
+          let peak = 0;
+          for (let j = ja; j <= jb; j++) {
+            const v = Math.abs(psrc[j] || 0);
+            if (v > peak) peak = v;
+          }
+          pts.push({ x: a * w + ((px + 0.5) / spanW) * span * w, amp: peak });
+        }
+        out.push({ id: r.id, d: buildWavePath(pts, DETAIL_HEIGHT, 3), active: r.id === activeRegionId });
+        continue;
+      }
+      const n = waveformData.length;
       const s = Math.max(0, Math.floor(r.startPercent * n));
       const e = Math.min(n - 1, Math.ceil(r.endPercent * n));
       if (e - s < 2) continue;
@@ -407,7 +464,7 @@ export function WaveformTimeline({
       out.push({ id: r.id, d: buildWavePath(pts, DETAIL_HEIGHT, 3), active: r.id === activeRegionId });
     }
     return out;
-  }, [regions, waveformData, detailWidth, viewStart, visibleRange, activeRegionId, applyZoom]);
+  }, [regions, waveformData, peaksData, detailWidth, viewStart, visibleRange, activeRegionId, applyZoom]);
 
   const freqVisible = useMemo(() => {
     const src = frequencyData ?? emptyFreqData;
@@ -761,7 +818,7 @@ export function WaveformTimeline({
               viewBox={`0 0 ${Math.max(1, Math.round(detailWidth))} ${DETAIL_HEIGHT}`}
               preserveAspectRatio="none"
             >
-              <Path d={detailWavePath} fill="#1E7A72" />
+              <Path d={detailWavePath} fill="#1E8F86" />
               {regionWavePaths.map((rp) => (
                 <Path
                   key={`rw-${rp.id}`}
