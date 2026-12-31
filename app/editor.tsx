@@ -220,6 +220,11 @@ export default function EditorScreen() {
   const [qrVisible, setQrVisible] = useState(false);
   const [aiModalVisible, setAiModalVisible] = useState(false);
   const [aiProfilesOpen, setAiProfilesOpen] = useState(false);
+
+  const closeAiCard = () => {
+    setAiModalVisible(false);
+    setAiProfilesOpen(false);
+  };
   const { width: winW, height: winH } = useWindowDimensions();
   const aiCardW = Math.max(240, winW - 86 - spacing.xl);
   const [playheadTime, setPlayheadTime] = useState<number | null>(null);
@@ -1388,7 +1393,7 @@ export default function EditorScreen() {
 
       {aiModalVisible && (
         <>
-          <Pressable style={styles.aiBackdrop} onPress={() => setAiModalVisible(false)} />
+          <Pressable style={styles.aiBackdrop} onPress={closeAiCard} />
           <View
             style={[
               styles.aiSideCard,
@@ -1404,7 +1409,7 @@ export default function EditorScreen() {
             <View style={styles.aiCardHeader}>
               <MaterialIcons name="psychology" size={18} color={colors.accentPrimary} />
               <Text style={styles.aiCardTitle} numberOfLines={1}>{t('editor.aiCleanTab')}</Text>
-              <Pressable onPress={() => setAiModalVisible(false)} hitSlop={8} accessibilityLabel={t('common.close')}>
+              <Pressable onPress={closeAiCard} hitSlop={8} accessibilityLabel={t('common.close')}>
                 <MaterialIcons name="close" size={18} color={colors.textMuted} />
               </Pressable>
             </View>

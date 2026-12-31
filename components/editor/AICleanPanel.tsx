@@ -203,7 +203,7 @@ export function AICleanPanel({
 
   if (profilesOpen) {
     return (
-      <View style={styles.container}>
+      <View style={[styles.container, { flex: 1 }]}>
         <ScrollView style={styles.scroll} contentContainerStyle={styles.containerContent} showsVerticalScrollIndicator={false}>
           {content}
         </ScrollView>
