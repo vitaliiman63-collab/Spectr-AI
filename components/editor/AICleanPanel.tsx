@@ -14,6 +14,8 @@ interface Props {
   onRateSatisfaction: (profileId: string, rating: number) => void;
   onUpdatePreference: (key: 'preferredStrength' | 'preferredVoicePreserve', value: number) => void;
   onToggleAuto: () => void;
+  engine?: 'classic' | 'neural';
+  onSetEngine?: (engine: 'classic' | 'neural') => void;
   showProfiles?: boolean;
   onToggleProfiles?: () => void;
 }
@@ -26,6 +28,8 @@ export function AICleanPanel({
   onRateSatisfaction,
   onUpdatePreference,
   onToggleAuto,
+  engine,
+  onSetEngine,
   showProfiles,
   onToggleProfiles,
 }: Props) {
@@ -106,6 +110,30 @@ export function AICleanPanel({
           icon="record-voice-over"
         />
       </View>
+
+      {/* Engine: classic spectral subtraction or real GTCRN neural network */}
+      {onSetEngine ? (
+        <View style={styles.engineRow}>
+          <Pressable
+            style={[styles.engineButton, (engine ?? 'classic') === 'classic' && styles.engineButtonActive]}
+            onPress={() => onSetEngine('classic')}
+          >
+            <MaterialIcons name="tune" size={14} color={(engine ?? 'classic') === 'classic' ? colors.background : colors.textSecondary} />
+            <Text style={[styles.engineText, (engine ?? 'classic') === 'classic' && styles.engineTextActive]}>
+              {t('ai.engineClassic')}
+            </Text>
+          </Pressable>
+          <Pressable
+            style={[styles.engineButton, (engine ?? 'classic') === 'neural' && styles.engineButtonActive]}
+            onPress={() => onSetEngine('neural')}
+          >
+            <MaterialIcons name="memory" size={14} color={(engine ?? 'classic') === 'neural' ? colors.background : colors.textSecondary} />
+            <Text style={[styles.engineText, (engine ?? 'classic') === 'neural' && styles.engineTextActive]}>
+              {t('ai.engineNeural')}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       {/* Profiles */}
       <View style={styles.profilesSection}>
@@ -315,6 +343,15 @@ const styles = StyleSheet.create({
   ratingRow: { flexDirection: 'row', gap: 2 },
   profileSettings: { marginTop: 2 },
   profileSettingText: { color: colors.textSecondary, fontSize: 10, fontFamily: 'monospace' },
+  engineRow: { flexDirection: 'row', gap: spacing.sm },
+  engineButton: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 8, borderRadius: 12,
+    backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: colors.surfaceBorder,
+  },
+  engineButtonActive: { backgroundColor: colors.signalActive, borderColor: colors.signalActive },
+  engineText: { color: colors.textSecondary, fontSize: 12, fontWeight: '700' },
+  engineTextActive: { color: colors.background },
   processButton: {
     borderRadius: borderRadius.md, backgroundColor: colors.accentPrimary,
     paddingVertical: 14, alignItems: 'center', justifyContent: 'center', overflow: 'hidden',

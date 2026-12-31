@@ -143,7 +143,8 @@
     "expo-auth-session": "~6.2.1",
     "url": "^0.11.0",
     "@react-native-clipboard/clipboard": "^1.16.3",
-    "buffer": "^6.0.3"
+    "buffer": "^6.0.3",
+    "onnxruntime-react-native": "^1.24.3"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",

@@ -92,6 +92,7 @@ export default function EditorScreen() {
     rateSatisfaction,
     updatePreference,
     toggleAutoMode,
+    setEngine,
   } = useAudioEditor();
 
   const timeline = useTimeline(virtualDuration);
@@ -1391,7 +1392,7 @@ export default function EditorScreen() {
           <View
             style={[
               styles.aiSideCard,
-              { width: aiCardW, bottom: aiProfilesOpen ? 120 : undefined, bottom: 104, maxHeight: aiProfilesOpen ? 800 : 420 },
+              { width: aiCardW, bottom: aiProfilesOpen ? 168 : 104 },
               shutterSide === 'right' ? { right: 86 } : { left: 86 },
             ]}
           >
@@ -1408,6 +1409,8 @@ export default function EditorScreen() {
                 isProcessing={isProcessing}
                 processProgress={processProgress}
                 onProcess={handleAIProcess}
+                engine={aiState?.engine ?? 'classic'}
+                onSetEngine={setEngine}
                 showProfiles={aiProfilesOpen}
                 onToggleProfiles={() => setAiProfilesOpen(v => !v)}
                 onRateSatisfaction={rateSatisfaction}

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { loadAIState, saveAIState, calculateLearningProgress, suggestSettings, AILearningState, NoiseProfile } from '@/services/aiProcessor';
 import { enhanceWavUri, EnhanceResult } from '@/services/audio-enhance';
+import { neuralEnhanceWavUri } from '@/services/neural';
 import { ensureWavUri } from '@/services/audio-tools';
 import { diagLog } from '@/services/diagnostics';
 
@@ -40,7 +41,10 @@ export function useAudioEditor() {
             spectralGating: profile.settings.spectralGating,
           }
         : { voicePreserve: aiState?.preferredVoicePreserve ?? 0.8 };
-      const res = await enhanceWavUri(await ensureWavUri(uri), strength, (p01) => setProcessProgress(p01 * 100), opts);
+      const engine = aiState?.engine ?? 'classic';
+      const res = engine === 'neural'
+        ? await neuralEnhanceWavUri(await ensureWavUri(uri), strength, (p01) => setProcessProgress(p01 * 100))
+        : await enhanceWavUri(await ensureWavUri(uri), strength, (p01) => setProcessProgress(p01 * 100), opts);
       await updateAIState((prev) => ({
         ...prev,
         totalProcessed: prev.totalProcessed + 1,
@@ -60,6 +64,10 @@ export function useAudioEditor() {
       }, 300);
     }
   }, [aiState, updateAIState]);
+
+  const setEngine = useCallback(async (engine: 'classic' | 'neural') => {
+    await updateAIState((prev) => ({ ...prev, engine }));
+  }, [updateAIState]);
 
   const rateSatisfaction = useCallback(async (profileId: string, rating: number) => {
     await updateAIState((prev) => ({
@@ -107,6 +115,7 @@ export function useAudioEditor() {
     isProcessing,
     processProgress,
     processWav,
+    setEngine,
     rateSatisfaction,
     updatePreference,
     toggleAutoMode,

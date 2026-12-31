@@ -24,6 +24,7 @@ export interface AILearningState {
   preferredStrength: number;
   preferredVoicePreserve: number;
   autoMode: boolean;
+  engine: 'classic' | 'neural';
   learningProgress: number;
   lastUpdated: string;
   profiles: NoiseProfile[];
@@ -35,6 +36,7 @@ const DEFAULT_STATE: AILearningState = {
   preferredStrength: 0.65,
   preferredVoicePreserve: 0.8,
   autoMode: false,
+  engine: 'classic',
   learningProgress: 0,
   lastUpdated: new Date().toISOString(),
   profiles: [
