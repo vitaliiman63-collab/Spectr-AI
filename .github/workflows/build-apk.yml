@@ -120,7 +120,6 @@ jobs:
 
       - name: Хвост лога сборки в ветку ci-logs
         if: failure()
-        if: failure()
         run: |
           git config user.email "actions@github.com"
           git config user.name "github-actions-bot"
