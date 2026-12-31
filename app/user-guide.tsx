@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v10 · 29.12.2026';
+const GUIDE_VERSION = 'v11 · 31.12.2026';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -77,6 +77,12 @@ const GUIDE_RU: GuideSection[] = [
       'Эквалайзер — плавная кривая без разрывов: тяни круглые точки вверх и вниз, кривая перестраивается в реальном времени.',
       'В графическом виде — столбики-полоски с ручками и огибающей: тянешь столбик — меняется полоса частот.',
       'Вкладки «AI Очистка» и «Эффекты» — вырез, усиление, шумоподавление и другие обработки.',
+      'Переключатель «Классика / Нейро-модель» в AI-карточке выбирает обработчик очистки.',
+      '«Классика» — спектральное вычитание шума: работает по ползункам «Сила» и «Сохранение голоса» и по выбранному профилю.',
+      '«Нейро-модель» — настоящая нейросеть (GTCRN: 48 тысяч параметров, файл 523 КБ), обученная отличать речь от шума. Работает полностью на устройстве, без интернета.',
+      'Особенность нейро-модели: полоса до 8 кГц — верхние шипящие и «воздух» записи сужаются, голос остаётся естественным.',
+      '«Сила шумоподавления» в нейро-режиме задаёт смесь: 100% — чистый результат модели, ниже — подмешивается исходный звук.',
+      'Нажми «Очистить звук» — обработка идёт по кадрам с индикатором прогресса, затем результат открывается в редакторе: сравни на слух.',
       'Экспорт — формат WAV или MP3 выбирается в Настройках.',
       'Вкладки и настройки редактора сохраняются автоматически — при повторном открытии всё на месте.',
     ],
@@ -190,6 +196,12 @@ const GUIDE_EN: GuideSection[] = [
       'Equalizer — a smooth curve without gaps: drag the round points up and down, the curve rebuilds in real time.',
       'In the graphic view — bar-style sliders with an envelope: drag a bar to change its frequency band.',
       'The AI Clean and Effects tabs — cut, amplify, denoise and other processing.',
+      'The «Classic / Neural» switch in the AI card chooses the cleanup processor.',
+      '«Classic» — spectral noise subtraction: driven by the Strength and Voice Preserve sliders and the selected profile.',
+      '«Neural» — a real neural network (GTCRN: 48 thousand parameters, 523 KB file) trained to separate speech from noise. Runs fully on-device, offline.',
+      'Neural model note: band up to 8 kHz — high sibilance and the «air» of the recording narrow, while the voice stays natural.',
+      'Denoise Strength in neural mode sets the blend: 100% — pure model output, lower — mixed with the original sound.',
+      'Tap «Clean sound» — frame-by-frame processing with a progress bar; the result then opens in the editor: compare by ear.',
       'Export — WAV or MP3 format is chosen in Settings.',
       'Editor tabs and settings are saved automatically — reopening restores everything.',
     ],
