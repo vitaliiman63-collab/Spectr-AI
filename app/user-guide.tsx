@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v17 · 31.12.2026';
+const GUIDE_VERSION = 'v18 · 31.12.2026';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -75,7 +75,7 @@ const GUIDE_RU: GuideSection[] = [
       'Кнопки зума увеличивают и сдвигают таймлайн; выделение региона — свайпом по волне.',
       'Эквалайзер — плавная кривая без разрывов: тяни круглые точки вверх и вниз, кривая перестраивается в реальном времени.',
       'В графическом виде — столбики-полоски с ручками и огибающей: тянешь столбик — меняется полоса частот.',
-      'Вкладки «AI Очистка» и «Эффекты» — вырез, усиление, шумоподавление и другие обработки.',
+      'Вкладка «Эффекты» сгруппирована в три карточки: «Правка» (вырезка, обрезка тишины, реверс, скорость, затухание), «Звук» (усиление, нормализация) и «Ещё» (питч, эквалайзер, компрессор, гейт, реверб). Карточка раскрывается тапом; выбор запоминается до конца сессии.',
       'Переключатель «Классика / Нейро-модель» в AI-карточке выбирает обработчик очистки.',
       'Список «Изученные профили» разворачивается и сворачивается тапом; при закрытии карточки он сворачивается обратно.',
       'Тап по профилю переставляет ползунки «Сила» и «Сохранение голоса» на его настройки; звук чистится по этим ползункам.',
@@ -195,7 +195,7 @@ const GUIDE_EN: GuideSection[] = [
       'Zoom buttons enlarge and shift the timeline; drag across the wave to select a region.',
       'Equalizer — a smooth curve without gaps: drag the round points up and down, the curve rebuilds in real time.',
       'In the graphic view — bar-style sliders with an envelope: drag a bar to change its frequency band.',
-      'The AI Clean and Effects tabs — cut, amplify, denoise and other processing.',
+      'The Effects tab is grouped into three cards: «Editing» (cut, trim silence, reverse, speed, fade), «Sound» (amplify, normalize) and «More» (pitch, equalizer, compressor, gate, reverb). Tap a card to expand it; the choice is remembered for the session.',
       'The «Classic / Neural» switch in the AI card chooses the cleanup processor.',
       'The «Learned profiles» list expands and collapses with a tap; closing the card collapses it back.',
       'Tapping a profile sets the Strength and Voice Preserve sliders to its settings; cleaning uses those sliders.',

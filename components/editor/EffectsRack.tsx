@@ -8,6 +8,13 @@ import { SelectionPreset } from '@/hooks/useTimeline';
 
 type EffectId = string;
 export type EffectCategory = 'clean' | 'creative' | 'utility';
+export type EffectGroup = 'edit' | 'sound' | 'more';
+
+const GROUPS: { id: EffectGroup; icon: React.ComponentProps<typeof MaterialIcons>['name'] }[] = [
+  { id: 'edit', icon: 'content-cut' },
+  { id: 'sound', icon: 'volume-up' },
+  { id: 'more', icon: 'more-horiz' },
+];
 
 export interface EffectParam {
   id: string;
@@ -25,61 +32,62 @@ export interface EffectConfig {
   id: EffectId;
   icon: keyof typeof MaterialIcons.glyphMap;
   category: EffectCategory;
+  group: EffectGroup;
   isQuickAction?: boolean;
   hintKey?: string;
   params: EffectParam[];
 }
 
 export const EFFECTS: EffectConfig[] = [
-  { id: 'reverb', icon: 'surround-sound', category: 'creative', params: [
+  { id: 'reverb', icon: 'surround-sound', category: 'creative', group: 'more', params: [
     { id: 'room', labelKey: 'effects.paramRoom', value: 0.4, min: 0, max: 1, unit: '', step: 0.01, steps: [0.1, 0.25, 0.4, 0.6, 0.8, 1.0] },
     { id: 'decay', labelKey: 'effects.paramDecay', value: 2.5, min: 0.1, max: 10, unit: 's', step: 0.1, steps: [0.5, 1.5, 2.5, 4.0, 6.0, 10.0] },
     { id: 'wet', labelKey: 'effects.paramWet', value: 0.3, min: 0, max: 1, unit: '', step: 0.01, steps: [0.0, 0.15, 0.3, 0.5, 0.7, 1.0] },
     { id: 'damping', labelKey: 'effects.paramDamping', value: 0.5, min: 0, max: 1, unit: '', step: 0.01, steps: [0.1, 0.3, 0.5, 0.7, 0.9, 1.0] },
   ]},
-  { id: 'eq', icon: 'equalizer', category: 'utility', params: [
+  { id: 'eq', icon: 'equalizer', category: 'utility', group: 'more', params: [
     { id: 'low', labelKey: 'effects.paramLow', value: 0, min: -12, max: 12, unit: 'dB', step: 0.5, steps: [-12, -6, 0, 6, 12] },
     { id: 'mid', labelKey: 'effects.paramMid', value: 0, min: -12, max: 12, unit: 'dB', step: 0.5, steps: [-12, -6, 0, 6, 12] },
     { id: 'high', labelKey: 'effects.paramHigh', value: 0, min: -12, max: 12, unit: 'dB', step: 0.5, steps: [-12, -6, 0, 6, 12] },
     { id: 'presence', labelKey: 'effects.paramPresence', value: 0, min: -12, max: 12, unit: 'dB', step: 0.5, steps: [-12, -6, 0, 6, 12] },
   ]},
-  { id: 'compressor', icon: 'compress', category: 'utility', params: [
+  { id: 'compressor', icon: 'compress', category: 'utility', group: 'more', params: [
     { id: 'threshold', labelKey: 'effects.paramThreshold', value: -20, min: -60, max: 0, unit: 'dB', step: 0.5, steps: [-60, -40, -20, -10, -5, 0] },
     { id: 'ratio', labelKey: 'effects.paramRatio', value: 4, min: 1, max: 20, unit: ':1', step: 0.5, steps: [1, 2, 4, 8, 12, 20] },
     { id: 'attack', labelKey: 'effects.paramAttack', value: 10, min: 0.1, max: 100, unit: 'ms', step: 0.5, steps: [0.1, 5, 10, 25, 50, 100] },
     { id: 'release', labelKey: 'effects.paramRelease', value: 100, min: 10, max: 1000, unit: 'ms', step: 5, steps: [10, 50, 100, 250, 500, 1000] },
   ]},
-  { id: 'gate', icon: 'door-front', category: 'clean', params: [
+  { id: 'gate', icon: 'door-front', category: 'clean', group: 'more', params: [
     { id: 'threshold', labelKey: 'effects.paramThreshold', value: -40, min: -80, max: 0, unit: 'dB', step: 0.5, steps: [-80, -60, -40, -20, -10, 0] },
     { id: 'attack', labelKey: 'effects.paramAttack', value: 1, min: 0.1, max: 50, unit: 'ms', step: 0.5, steps: [0.1, 1, 5, 10, 25, 50] },
     { id: 'hold', labelKey: 'effects.paramHold', value: 50, min: 1, max: 500, unit: 'ms', step: 1, steps: [1, 10, 50, 100, 250, 500] },
     { id: 'release', labelKey: 'effects.paramRelease', value: 100, min: 5, max: 1000, unit: 'ms', step: 5, steps: [5, 25, 100, 250, 500, 1000] },
   ]},
-  { id: 'pitch', icon: 'trending-up', category: 'creative', params: [
+  { id: 'pitch', icon: 'trending-up', category: 'creative', group: 'more', params: [
     { id: 'semitones', labelKey: 'effects.paramSemitones', value: 0, min: -12, max: 12, unit: 'st', step: 0.5, steps: [-12, -7, -3, 0, 3, 7] },
     { id: 'fine', labelKey: 'effects.paramFine', value: 0, min: -100, max: 100, unit: 'cent', step: 1, steps: [-100, -50, 0, 50, 100] },
   ]},
-  { id: 'normalize', icon: 'signal-cellular-alt', category: 'utility', params: [
+  { id: 'normalize', icon: 'signal-cellular-alt', category: 'utility', group: 'sound', params: [
     { id: 'target', labelKey: 'effects.paramTarget', value: -1, min: -12, max: 0, unit: 'dB', step: 0.5, steps: [-12, -6, -3, -1, -0.5, 0] },
   ]},
   // Quick actions with controls
-  { id: 'cut', icon: 'content-cut', category: 'utility', isQuickAction: true, hintKey: 'effects.hintJoin', params: [
+  { id: 'cut', icon: 'content-cut', category: 'utility', isQuickAction: true, hintKey: 'effects.hintJoin', group: 'edit', params: [
     { id: 'fade', labelKey: 'effects.paramCrossfade', value: 5, min: 0, max: 100, unit: 'ms', step: 1, steps: [0, 10, 25, 50, 75, 100] },
   ]},
-  { id: 'amplify', icon: 'volume-up', category: 'utility', isQuickAction: true, params: [
+  { id: 'amplify', icon: 'volume-up', category: 'utility', isQuickAction: true, group: 'sound', params: [
     { id: 'gain', labelKey: 'effects.paramGain', value: 0, min: -24, max: 24, unit: 'dB', step: 0.5, steps: [-24, -12, -6, 0, 6, 12, 24] },
   ]},
-  { id: 'reverse', icon: 'flip', category: 'creative', isQuickAction: true, params: [
+  { id: 'reverse', icon: 'flip', category: 'creative', isQuickAction: true, group: 'edit', params: [
     { id: 'crossfade', labelKey: 'effects.paramCrossfade', value: 5, min: 0, max: 200, unit: 'ms', step: 1, steps: [0, 25, 50, 100, 150, 200] },
   ]},
-  { id: 'speed', icon: 'speed', category: 'creative', isQuickAction: true, params: [
+  { id: 'speed', icon: 'speed', category: 'creative', isQuickAction: true, group: 'edit', params: [
     { id: 'rate', labelKey: 'effects.paramRate', value: 1, min: 0.25, max: 4, unit: 'x', step: 0.05, scale: 'log2', steps: [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 4.0] },
   ]},
-  { id: 'fade', icon: 'graphic-eq', category: 'clean', isQuickAction: true, params: [
+  { id: 'fade', icon: 'graphic-eq', category: 'clean', isQuickAction: true, group: 'edit', params: [
     { id: 'duration', labelKey: 'effects.paramFadeMs', value: 500, min: 0, max: 5000, unit: 'ms', step: 10, steps: [0, 100, 500, 1000, 2000, 5000] },
     { id: 'type', labelKey: 'effects.paramFadeType', value: 2, min: 0, max: 2, unit: '', step: 1, steps: [0, 1, 2] },
   ]},
-  { id: 'trim', icon: 'crop', category: 'clean', isQuickAction: true, params: [
+  { id: 'trim', icon: 'crop', category: 'clean', isQuickAction: true, group: 'edit', params: [
     { id: 'threshold', labelKey: 'effects.paramSilenceThreshold', value: -40, min: -60, max: -10, unit: 'dB', step: 0.5, steps: [-60, -50, -40, -30, -20, -10] },
   ]},
 ];
@@ -118,13 +126,7 @@ export function EffectsRack({
   const { t } = useLanguage();
   const [activeEffect, setActiveEffect] = useState<EffectId | null>(null);
   const [paramValues, setParamValues] = useState<Record<string, Record<string, number>>>({});
-  const [category, setCategory] = useState<'all' | EffectCategory | 'quick'>('all');
-
-  const filteredEffects = category === 'all'
-    ? EFFECTS
-    : category === 'quick'
-    ? EFFECTS.filter((e) => e.isQuickAction)
-    : EFFECTS.filter((e) => e.category === category && !e.isQuickAction);
+  const [openGroup, setOpenGroup] = useState<EffectGroup | null>('edit');
 
   const getParamValue = (effectId: string, paramId: string, defaultVal: number) => {
     return paramValues[effectId]?.[paramId] ?? defaultVal;
@@ -165,15 +167,7 @@ export function EffectsRack({
   const activeConfig = EFFECTS.find((e) => e.id === activeEffect);
 
   const getEffectLabel = (id: EffectId) => t(`effects.${id}`);
-  const getCategoryLabel = (cat: 'all' | EffectCategory | 'quick') => {
-    switch (cat) {
-      case 'all': return t('effects.catAll');
-      case 'clean': return t('effects.catClean');
-      case 'creative': return t('effects.catCreative');
-      case 'utility': return t('effects.catUtility');
-      case 'quick': return t('editor.quickActionsRackTitle');
-    }
-  };
+  const getGroupLabel = (id: EffectGroup) => t(`effects.group${id[0].toUpperCase()}${id.slice(1)}`);
 
   const formatParamValue = (val: number, unit: string, paramId: string) => {
     if (paramId === 'type') {
@@ -192,66 +186,71 @@ export function EffectsRack({
           <Text style={styles.title}>{t('effects.title')}</Text>
         </View>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.categories}
-        >
-          {(['all', 'quick', 'clean', 'creative', 'utility'] as const).map((cat) => {
-            const isActive = category === cat;
-            return (
+        {GROUPS.map((group) => {
+          const isOpen = openGroup === group.id;
+          const items = EFFECTS.filter((e) => e.group === group.id);
+          return (
+            <View key={group.id} style={styles.groupBlock}>
               <Pressable
-                key={cat}
-                style={[styles.catChip, isActive && styles.catChipActive]}
-                onPress={() => setCategory(cat)}
+                style={styles.groupRow}
+                onPress={() => setOpenGroup(isOpen ? null : group.id)}
               >
-                {cat === 'quick' ? (
-                  <MaterialIcons name="flash-on" size={11} color={isActive ? colors.background : colors.aiDetection} />
-                ) : null}
-                <Text style={[styles.catText, isActive && styles.catTextActive]}>
-                  {getCategoryLabel(cat)}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.effectsScroll}
-        >
-          {filteredEffects.map((effect) => {
-            const isActive = activeEffect === effect.id;
-            const isQA = effect.isQuickAction;
-            return (
-              <Pressable
-                key={effect.id}
-                style={[
-                  styles.effectChip,
-                  isActive && styles.effectChipActive,
-                  isQA && styles.effectChipQuick,
-                  isActive && isQA && styles.effectChipQuickActive,
-                ]}
-                onPress={() => setActiveEffect(isActive ? null : effect.id)}
-              >
-                {isQA ? (
-                  <View style={styles.qaMarker}>
-                    <MaterialIcons name="flash-on" size={7} color={colors.background} />
-                  </View>
-                ) : null}
                 <MaterialIcons
-                  name={effect.icon}
-                  size={18}
-                  color={isActive ? colors.accentPrimary : colors.textSecondary}
+                  name={group.icon}
+                  size={14}
+                  color={isOpen ? colors.accentPrimary : colors.textSecondary}
                 />
-                <Text style={[styles.effectChipLabel, isActive && styles.effectChipLabelActive]}>
-                  {getEffectLabel(effect.id)}
+                <Text style={[styles.groupLabel, isOpen && styles.groupLabelActive]}>
+                  {getGroupLabel(group.id)}
                 </Text>
+                <Text style={styles.groupCount}>{items.length}</Text>
+                <MaterialIcons
+                  name={isOpen ? 'expand-less' : 'expand-more'}
+                  size={14}
+                  color={colors.textMuted}
+                />
               </Pressable>
-            );
-          })}
-        </ScrollView>
+              {isOpen ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.effectsScroll}
+                >
+                  {items.map((effect) => {
+                    const isActive = activeEffect === effect.id;
+                    const isQA = effect.isQuickAction;
+                    return (
+                      <Pressable
+                        key={effect.id}
+                        style={[
+                          styles.effectChip,
+                          isActive && styles.effectChipActive,
+                          isQA && styles.effectChipQuick,
+                          isActive && isQA && styles.effectChipQuickActive,
+                        ]}
+                        onPress={() => setActiveEffect(isActive ? null : effect.id)}
+                      >
+                        {isQA ? (
+                          <View style={styles.qaMarker}>
+                            <MaterialIcons name="flash-on" size={7} color={colors.background} />
+                          </View>
+                        ) : null}
+                        <MaterialIcons
+                          name={effect.icon}
+                          size={18}
+                          color={isActive ? colors.accentPrimary : colors.textSecondary}
+                        />
+                        <Text style={[styles.effectChipLabel, isActive && styles.effectChipLabelActive]}>
+                          {getEffectLabel(effect.id)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              ) : null}
+            </View>
+          );
+        })}
 
         {activeConfig ? (
           <View style={styles.paramsSection}>
@@ -353,15 +352,11 @@ const styles = StyleSheet.create({
   },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   title: { color: colors.textSecondary, fontSize: 11, fontWeight: '700', letterSpacing: 1.2 },
-  categories: { gap: spacing.xs + 2, paddingRight: spacing.sm },
-  catChip: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12,
-    backgroundColor: colors.surfaceElevated,
-  },
-  catChipActive: { backgroundColor: colors.accentPrimary },
-  catText: { color: colors.textSecondary, fontSize: 11, fontWeight: '600' },
-  catTextActive: { color: colors.background },
+  groupBlock: { gap: spacing.xs },
+  groupRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
+  groupLabel: { color: colors.textSecondary, fontSize: 12, fontWeight: '700', flex: 1 },
+  groupLabelActive: { color: colors.accentPrimary },
+  groupCount: { color: colors.textMuted, fontSize: 10, fontWeight: '700' },
   effectsScroll: { gap: spacing.sm, paddingVertical: spacing.xs },
   effectChip: {
     alignItems: 'center', justifyContent: 'center', gap: 4,
