@@ -13,7 +13,7 @@ const FFT_SIZE = 512;
 const HOP = 256;
 const HALF = FFT_SIZE / 2 + 1; // 257
 const TARGET_SR = 16000;
-const CONV_CACHE_SIZE = 2 * 16 * 33;   // [2,1,16,16,33]
+const CONV_CACHE_SIZE = 2 * 1 * 16 * 16 * 33;   // [2,1,16,16,33]
 const TRA_CACHE_SIZE = 2 * 3 * 16;     // [2,3,1,1,16]
 const INTER_CACHE_SIZE = 2 * 33 * 16;  // [2,1,33,16]
 
