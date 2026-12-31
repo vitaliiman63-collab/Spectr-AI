@@ -43,8 +43,11 @@ export function DragSlider({ value, min = 0, max = 100, color = colors.accentPri
 
   const responder = useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
+      onStartShouldSetPanResponder: () => false,
+      // Ползунок реагирует только на горизонтальное движение: вертикальный
+      // свайп по карточке уходит в прокрутку и не сдвигает значение.
+      onMoveShouldSetPanResponder: (_e, g) =>
+        Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy),
       onPanResponderGrant: (e) => {
         const pageX = e.nativeEvent.pageX as number;
         diagLog('ui', `slider:grant x:${Math.round(pageX)} w:${Math.round(widthRef.current)}`);

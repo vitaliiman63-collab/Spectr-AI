@@ -25,7 +25,6 @@ export function AICleanPanel({
   isProcessing,
   processProgress,
   onProcess,
-  onRateSatisfaction,
   onUpdatePreference,
   onToggleAuto,
   engine,
@@ -159,7 +158,6 @@ export function AICleanPanel({
                 profile={profile}
                 isSelected={selectedProfile === profile.id}
                 onSelect={() => setSelectedProfile(profile.id)}
-                onRate={(rating) => onRateSatisfaction(profile.id, rating)}
                 t={t}
               />
             ))}
@@ -260,13 +258,11 @@ function ProfileCard({
   profile,
   isSelected,
   onSelect,
-  onRate,
   t,
 }: {
   profile: NoiseProfile;
   isSelected: boolean;
   onSelect: () => void;
-  onRate: (rating: number) => void;
   t: (key: string, params?: Record<string, string | number>) => string;
 }) {
   return (
@@ -274,36 +270,12 @@ function ProfileCard({
       style={[styles.profileCard, isSelected && styles.profileCardSelected]}
       onPress={onSelect}
     >
-      <View style={styles.profileTop}>
-        <Text style={styles.profileName}>
-          {PROFILE_NAME_KEYS[profile.id] ? t(PROFILE_NAME_KEYS[profile.id]) : profile.name}
-        </Text>
-        {isSelected ? (
-          <MaterialIcons name="check-circle" size={16} color={colors.accentPrimary} />
-        ) : null}
-      </View>
-      <View style={styles.profileStats}>
-        <Text style={styles.profileStat}>{t('ai.profileUsed', { count: profile.usageCount })}</Text>
-        <View style={styles.ratingRow}>
-          {[1, 2, 3, 4, 5].map((star) => (
-            <Pressable key={star} onPress={() => onRate(star)} hitSlop={4}>
-              <MaterialIcons
-                name={star <= Math.round(profile.avgSatisfaction) ? 'star' : 'star-border'}
-                size={14}
-                color={star <= Math.round(profile.avgSatisfaction) ? colors.aiDetection : colors.textMuted}
-              />
-            </Pressable>
-          ))}
-        </View>
-      </View>
-      <View style={styles.profileSettings}>
-        <Text style={styles.profileSettingText}>
-          {t('ai.denoise', {
-            value: (profile.settings.denoiseStrength * 100).toFixed(0),
-            voice: (profile.settings.voicePreserve * 100).toFixed(0),
-          })}
-        </Text>
-      </View>
+      <Text style={styles.profileName} numberOfLines={1}>
+        {PROFILE_NAME_KEYS[profile.id] ? t(PROFILE_NAME_KEYS[profile.id]) : profile.name}
+      </Text>
+      {isSelected ? (
+        <MaterialIcons name="check-circle" size={16} color={colors.accentPrimary} />
+      ) : null}
     </Pressable>
   );
 }
@@ -352,20 +324,14 @@ const styles = StyleSheet.create({
   processButtonPinned: { marginTop: spacing.md },
   profileCard: {
     backgroundColor: colors.surfaceElevated, borderRadius: borderRadius.sm,
-    padding: spacing.sm + 4, borderWidth: 1, borderColor: 'transparent',
-    gap: spacing.xs + 2,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    padding: 10, borderWidth: 1, borderColor: 'transparent', gap: 6,
   },
   profileCardSelected: {
     borderColor: colors.accentPrimary,
     backgroundColor: 'rgba(88, 166, 255, 0.06)',
   },
-  profileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  profileName: { color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
-  profileStats: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  profileStat: { color: colors.textMuted, fontSize: 10, fontFamily: 'monospace' },
-  ratingRow: { flexDirection: 'row', gap: 2 },
-  profileSettings: { marginTop: 2 },
-  profileSettingText: { color: colors.textSecondary, fontSize: 10, fontFamily: 'monospace' },
+  profileName: { color: colors.textPrimary, fontSize: 12, fontWeight: '600' },
   engineRow: { flexDirection: 'row', gap: spacing.sm },
   engineButton: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
