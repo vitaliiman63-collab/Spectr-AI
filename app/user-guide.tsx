@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v11 · 31.12.2026';
+const GUIDE_VERSION = 'v12 · 31.12.2026';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -255,6 +255,67 @@ const GUIDE_EN: GuideSection[] = [
   },
 ];
 
+
+// Чипы-иконки: если пункт инструкции описывает реальную кнопку приложения,
+// перед текстом рисуется мини-иконка этой кнопки в её настоящем цвете.
+// Порядок важен: более конкретные фразы проверяются первыми.
+type GuideChip = { icon: keyof typeof MaterialIcons.glyphMap; color: string };
+const GUIDE_CHIPS: Array<[string, GuideChip]> = [
+  ['Классика / Нейро-модель', { icon: 'psychology', color: '#A371F7' }],
+  ['Classic / Neural', { icon: 'psychology', color: '#A371F7' }],
+  ['«Классика»', { icon: 'tune', color: '#3FB950' }],
+  ['Classic —', { icon: 'tune', color: '#3FB950' }],
+  ['«Нейро-модель»', { icon: 'memory', color: '#8B949E' }],
+  ['Neural Model', { icon: 'memory', color: '#8B949E' }],
+  ['«Очистить звук»', { icon: 'auto-fix-high', color: '#58A6FF' }],
+  ['Clean Sound', { icon: 'auto-fix-high', color: '#58A6FF' }],
+  ['«AI Очистка»', { icon: 'psychology', color: '#A371F7' }],
+  ['AI Clean', { icon: 'psychology', color: '#A371F7' }],
+  ['«Сила шумоподавления»', { icon: 'tune', color: '#58A6FF' }],
+  ['noise suppression', { icon: 'tune', color: '#58A6FF' }],
+  ['«Play»', { icon: 'play-arrow', color: '#58A6FF' }],
+  ['Play starts playback', { icon: 'play-arrow', color: '#58A6FF' }],
+  ['Кнопки зума', { icon: 'zoom-in', color: '#58A6FF' }],
+  ['Zoom buttons', { icon: 'zoom-in', color: '#58A6FF' }],
+  ['Эквалайзер', { icon: 'equalizer', color: '#58A6FF' }],
+  ['Equalizer', { icon: 'equalizer', color: '#58A6FF' }],
+  ['Экспорт —', { icon: 'file-download', color: '#58A6FF' }],
+  ['Export —', { icon: 'file-download', color: '#58A6FF' }],
+  ['«Стоп»', { icon: 'stop', color: '#F85149' }],
+  ['Press Stop', { icon: 'stop', color: '#F85149' }],
+  ['«Записать микрофон»', { icon: 'mic', color: '#F85149' }],
+  ['Record Microphone', { icon: 'mic', color: '#F85149' }],
+  ['«Записать AUX»', { icon: 'settings-input-component', color: '#F85149' }],
+  ['Record AUX', { icon: 'settings-input-component', color: '#F85149' }],
+  ['«Запустить сессию»', { icon: 'play-circle-filled', color: '#F85149' }],
+  ['Launch Session', { icon: 'play-circle-filled', color: '#F85149' }],
+  ['«Перейти в студию»', { icon: 'graphic-eq', color: '#58A6FF' }],
+  ['Go to Studio', { icon: 'graphic-eq', color: '#58A6FF' }],
+  ['«Импорт медиа»', { icon: 'file-upload', color: '#58A6FF' }],
+  ['Import Media', { icon: 'file-upload', color: '#58A6FF' }],
+  ['«Быстрый старт»', { icon: 'rocket-launch', color: '#A371F7' }],
+  ['Quick Start', { icon: 'rocket-launch', color: '#A371F7' }],
+  ['«Выбрать»', { icon: 'check-circle', color: '#58A6FF' }],
+  ['Select (top)', { icon: 'check-circle', color: '#58A6FF' }],
+  ['«корзина»', { icon: 'delete-outline', color: '#F85149' }],
+  ['trash icon', { icon: 'delete-outline', color: '#F85149' }],
+  ['«стрелка»', { icon: 'ios-share', color: '#58A6FF' }],
+  ['share icon', { icon: 'ios-share', color: '#58A6FF' }],
+  ['«Сервер»', { icon: 'cloud', color: '#8B949E' }],
+  ['«Полный тест»', { icon: 'check-circle', color: '#3FB950' }],
+  ['Full Test', { icon: 'check-circle', color: '#3FB950' }],
+  ['«Обучение AI на ПК»', { icon: 'memory', color: '#8B949E' }],
+  ['Train AI on PC', { icon: 'memory', color: '#8B949E' }],
+  ['«Лица»', { icon: 'face', color: '#F0D030' }],
+  ['Faces tab', { icon: 'face', color: '#F0D030' }],
+  ['«Ножницы»', { icon: 'content-cut', color: '#F0D030' }],
+  ['Scissors', { icon: 'content-cut', color: '#F0D030' }],
+];
+const chipFor = (text: string): GuideChip | null => {
+  for (const [needle, chip] of GUIDE_CHIPS) if (text.includes(needle)) return chip;
+  return null;
+};
+
 export default function UserGuideScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -290,12 +351,21 @@ export default function UserGuideScreen() {
               </View>
               <Text style={[styles.cardTitle, { color: section.color }]}>{section.title}</Text>
             </View>
-            {section.items.map((item, i) => (
-              <View key={i} style={styles.itemRow}>
-                <View style={[styles.bullet, { backgroundColor: section.color }]} />
-                <Text style={styles.itemText}>{item}</Text>
-              </View>
-            ))}
+            {section.items.map((item, i) => {
+              const chip = chipFor(item);
+              return (
+                <View key={i} style={styles.itemRow}>
+                  {chip ? (
+                    <View style={[styles.chipIcon, { backgroundColor: `${chip.color}20` }]}>
+                      <MaterialIcons name={chip.icon} size={13} color={chip.color} />
+                    </View>
+                  ) : (
+                    <View style={[styles.bullet, { backgroundColor: section.color }]} />
+                  )}
+                  <Text style={styles.itemText}>{item}</Text>
+                </View>
+              );
+            })}
           </View>
         ))}
 
@@ -344,5 +414,6 @@ const styles = StyleSheet.create({
     width: 6, height: 6, borderRadius: 3, marginTop: 6, opacity: 0.8,
   },
   itemText: { color: colors.textSecondary, fontSize: 13, lineHeight: 20, flex: 1 },
+  chipIcon: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', marginTop: -1 },
   footerSpace: { height: spacing.xl },
 });
