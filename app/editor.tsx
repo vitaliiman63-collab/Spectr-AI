@@ -1336,17 +1336,6 @@ export default function EditorScreen() {
               <Text style={styles.timeDisplayText}>{formatTransportTime(playheadTime ?? 0)}</Text>
             </View>
           </View>
-          <View style={styles.transportSubRow}>
-            <Pressable style={styles.subBtn} onPress={handleUndo} disabled={undoStack.length === 0}>
-              <MaterialIcons name="undo" size={16} color={undoStack.length > 0 ? colors.textPrimary : colors.textMuted} />
-              <Text style={[styles.subBtnText, undoStack.length === 0 && { color: colors.textMuted }]}>{t('editor.undoBtn')}</Text>
-            </Pressable>
-            <Pressable style={styles.subBtn} onPress={handleRedo} disabled={redoStack.length === 0}>
-              <MaterialIcons name="redo" size={16} color={redoStack.length > 0 ? colors.textPrimary : colors.textMuted} />
-              <Text style={[styles.subBtnText, redoStack.length === 0 && { color: colors.textMuted }]}>{t('editor.redoBtn')}</Text>
-            </Pressable>
-          </View>
-
         </View>
       </ScrollView>
 
@@ -1380,6 +1369,24 @@ export default function EditorScreen() {
 
       <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 8 }]}>
         <View style={styles.bottomLeft}>
+          <Pressable
+            style={styles.bottomUndoBtn}
+            onPress={handleUndo}
+            disabled={undoStack.length === 0}
+            hitSlop={8}
+            accessibilityLabel={t('editor.undoBtn')}
+          >
+            <MaterialIcons name="undo" size={18} color={undoStack.length > 0 ? colors.textPrimary : colors.textMuted} />
+          </Pressable>
+          <Pressable
+            style={styles.bottomUndoBtn}
+            onPress={handleRedo}
+            disabled={redoStack.length === 0}
+            hitSlop={8}
+            accessibilityLabel={t('editor.redoBtn')}
+          >
+            <MaterialIcons name="redo" size={18} color={redoStack.length > 0 ? colors.textPrimary : colors.textMuted} />
+          </Pressable>
           <View style={styles.historyBadge}>
             <MaterialIcons name="history" size={14} color={colors.textSecondary} />
             <Text style={styles.historyText}>{t('editor.edits', { count: undoStack.length })}</Text>
@@ -1771,25 +1778,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  transportSubRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.xs,
-  },
-  subBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.surfaceBorder,
-  },
-  subBtnText: { color: colors.textPrimary, fontSize: 11, fontWeight: '600' },
   stopBtnWp: {
     width: 36,
     height: 36,
@@ -1946,6 +1934,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   bottomLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  bottomUndoBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   historyBadge: {
     flexDirection: 'row',
     alignItems: 'center',

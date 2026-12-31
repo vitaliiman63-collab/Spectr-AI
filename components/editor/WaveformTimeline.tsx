@@ -39,7 +39,7 @@ interface Props {
 export type { SelectionRegion } from '@/hooks/useTimeline';
 
 const OVERVIEW_HEIGHT = 48;
-const DETAIL_HEIGHT = 100;
+const DETAIL_HEIGHT = 150;
 const FREQ_HEIGHT = 40;
 const FREQ_BANDS = 5;
 
