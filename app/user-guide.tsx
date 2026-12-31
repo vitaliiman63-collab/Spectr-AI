@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v12 · 31.12.2026';
+const GUIDE_VERSION = 'v13 · 31.12.2026';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -49,7 +49,7 @@ const GUIDE_RU: GuideSection[] = [
       '«Радио-сканер» — сессия для работы с эфиром.',
       '«Научный» — контролируемая среда (розовый шум) для калиброванных замеров.',
       '«Очистка голоса» — запись речи с последующей AI-обработкой.',
-      'Кнопка «Запустить сессию» реально включает запись микрофона с выбранным профилем.',
+      '«Запустить сессию» включает запись микрофона с выбранным профилем.',
       'Чтобы остановить: «Перейти в студию» → главный экран → «Стоп». Запись уйдёт в Библиотеку.',
     ],
   },
@@ -72,7 +72,6 @@ const GUIDE_RU: GuideSection[] = [
     title: 'РЕДАКТОР ЗВУКА',
     items: [
       '«Play» запускает воспроизведение. Если запись не открылась, сверху появится подсказка с кнопкой «Повторить».',
-      'Записи, сделанные в приложении, показывают реальную волну, а не демо.',
       'Кнопки зума увеличивают и сдвигают таймлайн; выделение региона — свайпом по волне.',
       'Эквалайзер — плавная кривая без разрывов: тяни круглые точки вверх и вниз, кривая перестраивается в реальном времени.',
       'В графическом виде — столбики-полоски с ручками и огибающей: тянешь столбик — меняется полоса частот.',
@@ -102,7 +101,7 @@ const GUIDE_RU: GuideSection[] = [
     title: 'ФОТО-AI И ФОТОРЕДАКТОР',
     items: [
       'Загрузка фото и анализ на вкладке «Фото AI».',
-      'Результаты анализа сохраняются вместе с сессией.',
+      'Анализ сохраняется вместе с записью: откроешь её позже — результат на месте.',
       'Если камера занята или не запустилась — приложение объяснит это понятным сообщением вместо ошибки.',
       'Фоторедактор: фильтры (Обычный, Моно, Сепия, Живой, Холодный, Тёплый, Нуар) и коррекции — яркость, контраст, насыщенность, резкость, шумоподавление.',
       'Картинку можно увеличивать двумя пальцами (пинч) и двигать; двойной тап — увеличение/сброс.',
@@ -118,7 +117,7 @@ const GUIDE_RU: GuideSection[] = [
       'Язык: русский / английский.',
       'Формат экспорта: WAV (без потерь) или MP3 (компактный).',
       '«Сервер» — подключение к серверу на домашнем ПК (обмен моделями и обработка на компьютере).',
-      'В настройках сервера — «Полный тест»: проверка /health, /generate и /analyze с индикатором статуса и временем ответа.',
+      '«Полный тест» в настройках сервера проверяет связь одним экраном: статус и время ответа.',
       '«Обучение AI на ПК» — пошаговая инструкция: как обучить свою модель на компьютере.',
       '«Инструкция по применению» — этот экран.',
       '«О программе» — версия приложения, обратная связь, политика конфиденциальности, условия использования, лицензии и обработка данных.',
@@ -131,7 +130,6 @@ const GUIDE_RU: GuideSection[] = [
     items: [
       'Инструкция обновляется вместе с приложением: после каждого изменения экранов и кнопок версия в шапке меняется.',
       'Если описание не совпадает с приложением — значит, у тебя установлена старая сборка: обнови приложение.',
-      'Самая свежая инструкция всегда в последней версии.',
     ],
   },
 ];
@@ -168,7 +166,7 @@ const GUIDE_EN: GuideSection[] = [
       'Radio Scan — a session for radio-ether work.',
       'Scientific — controlled environment (pink noise) for calibrated measurements.',
       'Voice Clean — speech recording with AI processing afterwards.',
-      'The Launch Session button really starts microphone recording with the chosen profile.',
+      'Launch Session starts microphone recording with the chosen profile.',
       'To stop: Go to Studio → Home tab → Stop. The recording goes to the Library.',
     ],
   },
@@ -191,7 +189,6 @@ const GUIDE_EN: GuideSection[] = [
     title: 'AUDIO EDITOR',
     items: [
       'Play starts playback. If a recording fails to open, a hint with a Retry button appears on top.',
-      'Recordings made in the app show the real waveform, not a demo.',
       'Zoom buttons enlarge and shift the timeline; drag across the wave to select a region.',
       'Equalizer — a smooth curve without gaps: drag the round points up and down, the curve rebuilds in real time.',
       'In the graphic view — bar-style sliders with an envelope: drag a bar to change its frequency band.',
@@ -221,7 +218,7 @@ const GUIDE_EN: GuideSection[] = [
     title: 'PHOTO AI AND PHOTO EDITOR',
     items: [
       'Load photos and analyze them on the Photo AI tab.',
-      'Analysis results are saved together with the session.',
+      'Analysis is saved with the recording — open it later and the results are there.',
       'If the camera is busy or fails to start, the app shows a clear message instead of an error.',
       'Photo editor: filters (Normal, Mono, Sepia, Vivid, Cool, Warm, Noir) and adjustments — brightness, contrast, saturation, sharpen, denoise.',
       'Zoom the picture with two fingers (pinch) and pan it; double tap zooms in / resets.',
@@ -237,7 +234,7 @@ const GUIDE_EN: GuideSection[] = [
       'Language: Russian / English.',
       'Export format: WAV (lossless) or MP3 (compact).',
       'Server — connect to the server on your home PC (model exchange and PC-side processing).',
-      'Server settings include a Full test: checking /health, /generate and /analyze with a status indicator and response time.',
+      'Full Test in server settings checks the connection on one screen: status and response time.',
       'AI Training on PC — step-by-step guide for training your own model on a computer.',
       'User Guide — this screen.',
       'About — app version, feedback, privacy policy, terms of use, licenses and data processing.'
@@ -250,7 +247,6 @@ const GUIDE_EN: GuideSection[] = [
     items: [
       'The guide is updated together with the app: after every change to screens and buttons the version in the header changes.',
       'If the description does not match the app, you have an older build — update the app.',
-      'The freshest guide is always in the latest version.',
     ],
   },
 ];
