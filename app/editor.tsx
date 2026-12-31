@@ -1394,8 +1394,9 @@ export default function EditorScreen() {
               styles.aiSideCard,
               {
                 width: aiCardW,
-                bottom: aiProfilesOpen ? 168 : 104,
-                maxHeight: aiProfilesOpen ? 620 : 420,
+                ...(aiProfilesOpen
+                  ? { top: 120, bottom: 104 }
+                  : { bottom: 104, maxHeight: 420 }),
               },
               shutterSide === 'right' ? { right: 86 } : { left: 86 },
             ]}
@@ -1407,7 +1408,7 @@ export default function EditorScreen() {
                 <MaterialIcons name="close" size={18} color={colors.textMuted} />
               </Pressable>
             </View>
-            <View>
+            <View style={{ flex: 1 }}>
               <AICleanPanel
                 aiState={aiState}
                 isProcessing={isProcessing}

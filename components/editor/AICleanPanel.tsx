@@ -49,8 +49,8 @@ export function AICleanPanel({
     return t('ai.hintHigh');
   };
 
-  return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.containerContent} showsVerticalScrollIndicator={false}>
+  const content = (
+    <>
       {/* Header with AI status */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
@@ -152,12 +152,7 @@ export function AICleanPanel({
         </Pressable>
 
         {profilesOpen ? (
-          <ScrollView
-            style={styles.profilesScroll}
-            contentContainerStyle={styles.profilesList}
-            nestedScrollEnabled
-            showsVerticalScrollIndicator={false}
-          >
+          <View style={styles.profilesList}>
             {aiState.profiles.map((profile) => (
               <ProfileCard
                 key={profile.id}
@@ -168,38 +163,59 @@ export function AICleanPanel({
                 t={t}
               />
             ))}
-          </ScrollView>
+          </View>
         ) : null}
       </View>
 
-      {/* Process Button */}
-      <Pressable
-        style={({ pressed }) => [
-          styles.processButton,
-          pressed && styles.processButtonPressed,
-          isProcessing && styles.processButtonActive,
-        ]}
-        onPress={() => onProcess(selectedProfile || undefined)}
-        disabled={isProcessing}
-      >
-        {isProcessing ? (
-          <View style={styles.processingContent}>
-            <View style={styles.processProgressBar}>
-              <View style={[styles.processProgressFill, { width: `${Math.min(processProgress, 100)}%` }]} />
-            </View>
-            <Text style={styles.processButtonText}>
-              {t('ai.processing', { percent: Math.min(Math.round(processProgress), 100) })}
-            </Text>
+    </>
+  );
+
+  const button = (
+    <Pressable
+      style={({ pressed }) => [
+        styles.processButton,
+        pressed && styles.processButtonPressed,
+        isProcessing && styles.processButtonActive,
+        profilesOpen && styles.processButtonPinned,
+      ]}
+      onPress={() => onProcess(selectedProfile || undefined)}
+      disabled={isProcessing}
+    >
+      {isProcessing ? (
+        <View style={styles.processingContent}>
+          <View style={styles.processProgressBar}>
+            <View style={[styles.processProgressFill, { width: `${Math.min(processProgress, 100)}%` }]} />
           </View>
-        ) : (
-          <View style={styles.processReadyContent}>
-            <MaterialIcons name="auto-fix-high" size={20} color={colors.background} />
-            <Text style={styles.processButtonText}>
-              {aiState.autoMode ? t('ai.autoClean') : t('ai.cleanAudio')}
-            </Text>
-          </View>
-        )}
-      </Pressable>
+          <Text style={styles.processButtonText}>
+            {t('ai.processing', { percent: Math.min(Math.round(processProgress), 100) })}
+          </Text>
+        </View>
+      ) : (
+        <View style={styles.processReadyContent}>
+          <MaterialIcons name="auto-fix-high" size={20} color={colors.background} />
+          <Text style={styles.processButtonText}>
+            {aiState.autoMode ? t('ai.autoClean') : t('ai.cleanAudio')}
+          </Text>
+        </View>
+      )}
+    </Pressable>
+  );
+
+  if (profilesOpen) {
+    return (
+      <View style={styles.container}>
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.containerContent} showsVerticalScrollIndicator={false}>
+          {content}
+        </ScrollView>
+        {button}
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.containerContent} showsVerticalScrollIndicator={false}>
+      {content}
+      {button}
     </ScrollView>
   );
 }
@@ -332,7 +348,8 @@ const styles = StyleSheet.create({
   profilesHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   profilesTitle: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
   profilesList: { gap: spacing.sm },
-  profilesScroll: { maxHeight: 200 },
+  scroll: { flex: 1 },
+  processButtonPinned: { marginTop: spacing.md },
   profileCard: {
     backgroundColor: colors.surfaceElevated, borderRadius: borderRadius.sm,
     padding: spacing.sm + 4, borderWidth: 1, borderColor: 'transparent',
