@@ -151,10 +151,18 @@ class Fft {
   }
 }
 
+export interface EnhanceOptions {
+  voicePreserve?: number;  // 0..1: ослабление вычитания в голосовой полосе 300–3400 Гц
+  lowCut?: number;         // Гц: за пределами полосы вычитание усиливается
+  highCut?: number;        // Гц
+  spectralGating?: number; // 0..1: чем выше, тем жёстче floor (ниже минимума вычитания)
+}
+
 export async function enhanceWavUri(
   uri: string,
   strength: number,
-  onProgress?: (p01: number) => void
+  onProgress?: (p01: number) => void,
+  opts: EnhanceOptions = {}
 ): Promise<EnhanceResult> {
   const t0 = Date.now();
   diagLog('enh', `start src:${uri.slice(-40)} strength:${strength.toFixed(2)}`);
@@ -219,7 +227,26 @@ export async function enhanceWavUri(
 
   const clamped = Math.max(0.05, Math.min(0.95, strength));
   const alpha = 1.8 + clamped * 1.7;
-  const beta = 0.01;
+  const beta = 0.01 + (1 - Math.max(0, Math.min(1, opts.spectralGating ?? 0.5))) * 0.09;
+  const voicePreserve = Math.max(0, Math.min(1, opts.voicePreserve ?? 0.8));
+  const lowCutHz = Math.max(0, opts.lowCut ?? 0);
+  const highCutHz = Math.max(0, opts.highCut ?? 0);
+  // голосовая полоса 300–3400 Гц с плавными краями 200 Гц; бины за срезами профиля вычитаются сильнее
+  const voiceWeight = new Float32Array(half);
+  const bandEdge = 200;
+  for (let i = 0; i < half; i++) {
+    const freq = (i * sampleRate) / N;
+    let w = 0;
+    if (freq >= 300 && freq <= 3400) w = 1;
+    else if (freq > 300 - bandEdge && freq < 300) w = (freq - (300 - bandEdge)) / bandEdge;
+    else if (freq > 3400 && freq < 3400 + bandEdge) w = (3400 + bandEdge - freq) / bandEdge;
+    voiceWeight[i] = w;
+  }
+  const cutBoost = new Float32Array(half);
+  for (let i = 0; i < half; i++) {
+    const freq = (i * sampleRate) / N;
+    cutBoost[i] = (lowCutHz > 0 && freq < lowCutHz) || (highCutHz > 0 && freq > highCutHz) ? 1.6 : 1.0;
+  }
   const out = new Float32Array(len);
   const norm = new Float32Array(len);
   for (let f = 0; f < nFrames; f++) {
@@ -228,7 +255,7 @@ export async function enhanceWavUri(
     fft.transform(re, im);
     for (let i = 0; i < half; i++) {
       const pr = re[i] * re[i] + im[i] * im[i];
-      const ns = noise[i] * alpha;
+      const ns = noise[i] * alpha * cutBoost[i] * (1 - voicePreserve * voiceWeight[i]);
       let pOut = pr - ns;
       if (pOut < beta * pr) pOut = beta * pr;
       const scale = pr > 0 ? Math.sqrt(pOut / pr) : 1;

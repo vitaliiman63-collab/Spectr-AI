@@ -951,7 +951,7 @@ export default function EditorScreen() {
     }
     setUndoStack((prev) => [...prev, 'ai_clean']);
     setRedoStack([]);
-    const res = await processWav(src);
+    const res = await processWav(src, profileId);
     if (res) {
       setEnhancedUri(res.uri);
       await saveWaveLevels(res.uri, res.levels);

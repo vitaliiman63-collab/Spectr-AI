@@ -25,14 +25,28 @@ export function useAudioEditor() {
   }, []);
 
   // Реальная очистка звука: WAV → спектральное вычитание шума → новый WAV.
-  const processWav = useCallback(async (uri: string): Promise<EnhanceResult | null> => {
+  // Профиль честен: его параметры (сила, сохранение голоса, срезы частот, gating) реально применяются.
+  const processWav = useCallback(async (uri: string, profileId?: string): Promise<EnhanceResult | null> => {
     setIsProcessing(true);
     setProcessProgress(0);
     try {
-      const res = await enhanceWavUri(await ensureWavUri(uri), aiState?.preferredStrength ?? 0.5, (p01) => setProcessProgress(p01 * 100));
+      const profile = profileId ? aiState?.profiles.find((pr) => pr.id === profileId) : undefined;
+      const strength = profile?.settings.denoiseStrength ?? aiState?.preferredStrength ?? 0.5;
+      const opts = profile
+        ? {
+            voicePreserve: profile.settings.voicePreserve,
+            lowCut: profile.settings.lowCut,
+            highCut: profile.settings.highCut,
+            spectralGating: profile.settings.spectralGating,
+          }
+        : { voicePreserve: aiState?.preferredVoicePreserve ?? 0.8 };
+      const res = await enhanceWavUri(await ensureWavUri(uri), strength, (p01) => setProcessProgress(p01 * 100), opts);
       await updateAIState((prev) => ({
         ...prev,
         totalProcessed: prev.totalProcessed + 1,
+        profiles: profileId
+          ? prev.profiles.map((pr) => (pr.id === profileId ? { ...pr, usageCount: pr.usageCount + 1 } : pr))
+          : prev.profiles,
       }));
       setProcessProgress(100);
       return res;
@@ -45,7 +59,7 @@ export function useAudioEditor() {
         setProcessProgress(0);
       }, 300);
     }
-  }, [aiState?.preferredStrength, updateAIState]);
+  }, [aiState, updateAIState]);
 
   const rateSatisfaction = useCallback(async (profileId: string, rating: number) => {
     await updateAIState((prev) => ({

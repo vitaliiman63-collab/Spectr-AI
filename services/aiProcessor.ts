@@ -50,8 +50,8 @@ const DEFAULT_STATE: AILearningState = {
         highCut: 8000,
         adaptiveThreshold: 0.6,
       },
-      usageCount: 12,
-      avgSatisfaction: 4.2,
+      usageCount: 0,
+      avgSatisfaction: 0,
     },
     {
       id: 'aggressive',
@@ -65,8 +65,8 @@ const DEFAULT_STATE: AILearningState = {
         highCut: 6000,
         adaptiveThreshold: 0.4,
       },
-      usageCount: 5,
-      avgSatisfaction: 3.8,
+      usageCount: 0,
+      avgSatisfaction: 0,
     },
     {
       id: 'subtle',
@@ -80,8 +80,8 @@ const DEFAULT_STATE: AILearningState = {
         highCut: 16000,
         adaptiveThreshold: 0.8,
       },
-      usageCount: 8,
-      avgSatisfaction: 4.5,
+      usageCount: 0,
+      avgSatisfaction: 0,
     },
   ],
 };
