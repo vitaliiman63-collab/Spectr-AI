@@ -48,6 +48,11 @@ jobs:
       - name: Генерация Android-проекта
         run: npx expo prebuild --platform android
 
+      - name: Постоянный debug-ключ (одинаковая подпись во всех сборках)
+        run: |
+          mkdir -p android/app
+          cp android-debug.keystore android/app/debug.keystore
+
       - name: Фикс SAX-парсера (Expo SDK 53, expo/expo#36229)
         run: |
           python3 - <<'PY'
@@ -94,25 +99,6 @@ jobs:
           ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/ci-gradle.log"
           test ${PIPESTATUS[0]} -eq 0
 
-      - name: Хвост лога сборки в ветку ci-logs
-        if: failure()
-        run: |
-          git config user.email "actions@github.com"
-          git config user.name "github-actions-bot"
-          git checkout -B ci-logs
-          {
-            echo "=== run ${{ github.run_number }} $(date -u +%FT%TZ) ==="
-            echo '===== android/gradle.properties ====='
-            cat android/gradle.properties 2>/dev/null || true
-            echo '===== onnxruntime pin ====='
-            grep -n 'onnxruntime-android' node_modules/onnxruntime-react-native/android/build.gradle 2>/dev/null || true
-            echo '===== gradle log tail ====='
-            tail -c 50000 "$GITHUB_WORKSPACE/ci-gradle.log" 2>/dev/null || true
-          } > ci-last.log
-          git add ci-last.log
-          git commit -m "ci log run ${{ github.run_number }}"
-          git push --force origin ci-logs
-
       - name: Загрузка APK как артефакта
         uses: actions/upload-artifact@v4
         with:
@@ -131,3 +117,23 @@ jobs:
             --notes "Автосборка №${{ github.run_number }} (commit ${{ github.sha }}). Можно ставить поверх предыдущей сборки — данные сохранятся." \
             --latest \
             || { gh release upload "$TAG" "$APK_PATH" --clobber && gh release edit "$TAG" --latest; }
+
+      - name: Хвост лога сборки в ветку ci-logs
+        if: failure()
+        if: failure()
+        run: |
+          git config user.email "actions@github.com"
+          git config user.name "github-actions-bot"
+          git checkout -B ci-logs
+          {
+            echo "=== run ${{ github.run_number }} $(date -u +%FT%TZ) ==="
+            echo '===== android/gradle.properties ====='
+            cat android/gradle.properties 2>/dev/null || true
+            echo '===== onnxruntime pin ====='
+            grep -n 'onnxruntime-android' node_modules/onnxruntime-react-native/android/build.gradle 2>/dev/null || true
+            echo '===== gradle log tail ====='
+            tail -c 50000 "$GITHUB_WORKSPACE/ci-gradle.log" 2>/dev/null || true
+          } > ci-last.log
+          git add ci-last.log
+          git commit -m "ci log run ${{ github.run_number }}"
+          git push --force origin ci-logs
