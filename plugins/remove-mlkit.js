@@ -3,11 +3,13 @@
 // сканер штрихкодов не используется — камера для съёмки фото работает без ML Kit.
 // Экономия: libbarhopper_v3.so (~4.9 МБ) + mlkit_barcode_models (~0.9 МБ).
 // Если QR-сканирование понадобится позже — берём лёгкий декодер (~50 КБ), не ML Kit.
+//
+// ВАЖНО (урок 76): правка мода подключается через withAppBuildGradle из @expo/config-plugins —
+// mods в Expo это цепочки функций, «ручной push» в них ломает конвейер prebuild.
+const { withAppBuildGradle } = require('@expo/config-plugins');
+
 function withNoMlKitBarcode(config) {
-  const mods = config.mods || (config.mods = {});
-  const android = mods.android || (mods.android = {});
-  const appBuildGradle = android.appBuildGradle || (android.appBuildGradle = []);
-  appBuildGradle.push((cfg) => {
+  return withAppBuildGradle(config, (cfg) => {
     const marker = 'spectrai-no-mlkit';
     const block = [
       '// spectrai-no-mlkit: exclude Google ML Kit barcode (QR-обмен файловый, roadmap 2.1)',
@@ -23,7 +25,6 @@ function withNoMlKitBarcode(config) {
     }
     return cfg;
   });
-  return config;
 }
 
 module.exports = withNoMlKitBarcode;
