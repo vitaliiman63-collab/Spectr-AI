@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { AILearningState, NoiseProfile } from '@/services/aiProcessor';
@@ -14,6 +14,8 @@ interface Props {
   onRateSatisfaction: (profileId: string, rating: number) => void;
   onUpdatePreference: (key: 'preferredStrength' | 'preferredVoicePreserve', value: number) => void;
   onToggleAuto: () => void;
+  showProfiles?: boolean;
+  onToggleProfiles?: () => void;
 }
 
 export function AICleanPanel({
@@ -24,10 +26,14 @@ export function AICleanPanel({
   onRateSatisfaction,
   onUpdatePreference,
   onToggleAuto,
+  showProfiles,
+  onToggleProfiles,
 }: Props) {
   const { t } = useLanguage();
   const [selectedProfile, setSelectedProfile] = useState<string | null>('default_voice');
-  const [showProfiles, setShowProfiles] = useState(false);
+  const [internalShowProfiles, setInternalShowProfiles] = useState(false);
+  const profilesOpen = showProfiles ?? internalShowProfiles;
+  const toggleProfiles = onToggleProfiles ?? (() => setInternalShowProfiles(v => !v));
 
   if (!aiState) return null;
 
@@ -40,7 +46,7 @@ export function AICleanPanel({
   };
 
   return (
-    <View style={styles.container}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.containerContent} showsVerticalScrollIndicator={false}>
       {/* Header with AI status */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
@@ -105,19 +111,19 @@ export function AICleanPanel({
       <View style={styles.profilesSection}>
         <Pressable
           style={styles.profilesHeader}
-          onPress={() => setShowProfiles(!showProfiles)}
+          onPress={toggleProfiles}
         >
           <Text style={styles.profilesTitle}>
             {t('ai.profilesTitle', { count: aiState.profiles.length })}
           </Text>
           <MaterialIcons
-            name={showProfiles ? 'expand-less' : 'expand-more'}
+            name={profilesOpen ? 'expand-less' : 'expand-more'}
             size={20}
             color={colors.textSecondary}
           />
         </Pressable>
 
-        {showProfiles ? (
+        {profilesOpen ? (
           <View style={styles.profilesList}>
             {aiState.profiles.map((profile) => (
               <ProfileCard
@@ -161,7 +167,7 @@ export function AICleanPanel({
           </View>
         )}
       </Pressable>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -257,8 +263,8 @@ const styles = StyleSheet.create({
   container: {
     backgroundColor: colors.surface, borderRadius: borderRadius.lg,
     padding: spacing.md, borderWidth: 1, borderColor: colors.surfaceBorder,
-    gap: spacing.md,
   },
+  containerContent: { gap: spacing.md },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   headerLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm + 2 },
   aiIconBox: {

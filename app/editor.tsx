@@ -218,6 +218,7 @@ export default function EditorScreen() {
   }, []);
   const [qrVisible, setQrVisible] = useState(false);
   const [aiModalVisible, setAiModalVisible] = useState(false);
+  const [aiProfilesOpen, setAiProfilesOpen] = useState(false);
   const { width: winW, height: winH } = useWindowDimensions();
   const aiCardW = Math.max(240, winW - 86 - spacing.xl);
   const [playheadTime, setPlayheadTime] = useState<number | null>(null);
@@ -1390,7 +1391,7 @@ export default function EditorScreen() {
           <View
             style={[
               styles.aiSideCard,
-              { width: aiCardW },
+              { width: aiCardW, bottom: aiProfilesOpen ? 168 : 104 },
               shutterSide === 'right' ? { right: 86 } : { left: 86 },
             ]}
           >
@@ -1407,6 +1408,8 @@ export default function EditorScreen() {
                 isProcessing={isProcessing}
                 processProgress={processProgress}
                 onProcess={handleAIProcess}
+                showProfiles={aiProfilesOpen}
+                onToggleProfiles={() => setAiProfilesOpen(v => !v)}
                 onRateSatisfaction={rateSatisfaction}
                 onUpdatePreference={updatePreference}
                 onToggleAuto={toggleAutoMode}
