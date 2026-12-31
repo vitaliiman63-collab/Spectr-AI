@@ -24,6 +24,7 @@
       "favicon": "./assets/images/app-icon.png"
     },
     "plugins": [
+      "./plugins/remove-mlkit",
       "expo-router",
       [
         "expo-splash-screen",
@@ -34,8 +35,7 @@
           "backgroundColor": "#1D1F1D"
         }
       ],
-      "expo-web-browser",
-      "./plugins/remove-mlkit"
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,
