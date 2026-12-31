@@ -62,7 +62,20 @@ jobs:
         run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/ci-gradle.log"
+          test ${PIPESTATUS[0]} -eq 0
+
+      - name: Хвост лога сборки в ветку ci-logs
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          B64=$(tail -c 60000 "$GITHUB_WORKSPACE/ci-gradle.log" | base64 -w0 | tr -d '\n')
+          curl -s -X PUT \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/contents/ci-last.log" \
+            -d "{\"message\":\"ci log run ${{ github.run_number }}\",\"content\":\"$B64\",\"branch\":\"ci-logs\"}"
 
       - name: Загрузка APK как артефакта
         uses: actions/upload-artifact@v4
