@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v21 · 01.01.2027';
+const GUIDE_VERSION = 'v20 · 01.01.2027';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -76,7 +76,7 @@ const GUIDE_RU: GuideSection[] = [
       'Волна таймлайна рисуется по настоящей форме звука: каждый пиксель — своя колонка с реальным пиком, тишина — тонкая линия. При зуме видно срез звука, как в профессиональных редакторах.',
       'Эквалайзер — плавная кривая без разрывов: тяни круглые точки вверх и вниз, кривая перестраивается в реальном времени.',
       'В графическом виде — столбики-полоски с ручками и огибающей: тянешь столбик — меняется полоса частот.',
-      'Вкладка «Эффекты» сгруппирована в три карточки: «Правка» (вырезка, обрезка тишины, реверс, скорость, затухание), «Звук» (усиление, нормализация) и «Ещё» (питч, эквалайзер, компрессор, гейт, реверб). Карточка раскрывается тапом; выбор запоминается до конца сессии. Кнопки воспроизведения и счётчик времени закреплены внизу и всегда на экране; Отменить и Повторить — в центре нижней панели. Кнопка эффектов-шторки — справа в нижней панели (в режиме для левши — слева, панель зеркалится). Кнопка «Экспорт» внизу убрана — экспорт теперь только наверху. Отдельная панель «Частота» под таймлайном убрана: её место отдано волне — таймлайн стал выше, выделения точнее.',
+      'Вкладка «Эффекты» сгруппирована в три карточки: «Правка» (вырезка, обрезка тишины, реверс, скорость, затухание), «Звук» (усиление, нормализация) и «Ещё» (питч, эквалайзер, компрессор, гейт, реверб). Карточка раскрывается тапом; выбор запоминается до конца сессии. Отменить и Повторить — круглые иконки внизу слева, рядом со счётчиком правок; волна таймлайна стала выше — выделения делаются точнее.',
       'Переключатель «Классика / Нейро-модель» в AI-карточке выбирает обработчик очистки.',
       'Список «Изученные профили» разворачивается и сворачивается тапом; при закрытии карточки он сворачивается обратно.',
       'Тап по профилю переставляет ползунки «Сила» и «Сохранение голоса» на его настройки; звук чистится по этим ползункам.',
@@ -196,7 +196,7 @@ const GUIDE_EN: GuideSection[] = [
       'Zoom buttons enlarge and shift the timeline; drag across the wave to select a region.',
       'Equalizer — a smooth curve without gaps: drag the round points up and down, the curve rebuilds in real time.',
       'In the graphic view — bar-style sliders with an envelope: drag a bar to change its frequency band.',
-      'The Effects tab is grouped into three cards: «Editing» (cut, trim silence, reverse, speed, fade), «Sound» (amplify, normalize) and «More» (pitch, equalizer, compressor, gate, reverb). Tap a card to expand it; the choice is remembered for the session. Playback buttons and the time counter are pinned to the bottom, always on screen; Undo and Redo sit in the center of the bottom bar. The effects shutter button is on the right of the bottom bar (on the left in left-handed mode — the bar mirrors). The bottom «Export» button is removed — export lives at the top only. The separate «Frequency» panel under the timeline is removed: its space went to the wave — the timeline is taller and selections are more precise.',
+      'The Effects tab is grouped into three cards: «Editing» (cut, trim silence, reverse, speed, fade), «Sound» (amplify, normalize) and «More» (pitch, equalizer, compressor, gate, reverb). Tap a card to expand it; the choice is remembered for the session. Undo and Redo are round icons at the bottom left, next to the edits counter; the timeline wave is taller for more precise selections.',
       'The «Classic / Neural» switch in the AI card chooses the cleanup processor.',
       'The «Learned profiles» list expands and collapses with a tap; closing the card collapses it back.',
       'Tapping a profile sets the Strength and Voice Preserve sliders to its settings; cleaning uses those sliders.',

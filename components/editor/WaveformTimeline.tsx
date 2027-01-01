@@ -2,7 +2,7 @@
 import React, { useMemo, useState, useRef, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, Pressable, PanResponder, LayoutChangeEvent, Animated } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import Svg, { Path, Line } from 'react-native-svg';
+import Svg, { Path, Rect, Line } from 'react-native-svg';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { SelectionRegion, MOCK_MARKERS, MIN_ZOOM, MAX_ZOOM, AIMarkerData } from '@/hooks/useTimeline';
 import { useLanguage } from '@/hooks/useLanguage';
@@ -29,15 +29,20 @@ interface Props {
   onPlayheadTimeUpdate?: (time: number | null) => void;
   onTapSeek?: (time: number) => void;
   manualPlayheadTime?: number | null;
+  freqZoomRange?: 'full' | 'low' | 'mid' | 'high';
+  onFreqZoomChange?: (range: 'full' | 'low' | 'mid' | 'high') => void;
   waveData?: number[];
   peaksData?: { peaks: number[]; pps: number } | null;
   markerTimes?: number[];
+  spectrumData?: number[][];
 }
 
 export type { SelectionRegion } from '@/hooks/useTimeline';
 
 const OVERVIEW_HEIGHT = 48;
-const DETAIL_HEIGHT = 190;
+const DETAIL_HEIGHT = 150;
+const FREQ_HEIGHT = 40;
+const FREQ_BANDS = 5;
 
 const formatTime = (s: number) => {
   const m = Math.floor(s / 60);
@@ -52,6 +57,30 @@ const formatPrecise = (s: number) => {
 };
 
 type WavePoint = { x: number; amp: number };
+
+// Цветовая шкала интенсивности спектра: тёмно-синий → синий → бирюза → жёлтый → красный.
+function specColor(v: number): string {
+  const x = Math.max(0, Math.min(1, v));
+  const stops: [number, [number, number, number]][] = [
+    [0.0, [24, 34, 66]],
+    [0.35, [32, 96, 190]],
+    [0.6, [46, 190, 205]],
+    [0.8, [244, 208, 72]],
+    [1.0, [236, 88, 56]],
+  ];
+  for (let s = 1; s < stops.length; s++) {
+    if (x <= stops[s][0]) {
+      const c0 = stops[s - 1][1];
+      const c1 = stops[s][1];
+      const k = (x - stops[s - 1][0]) / (stops[s][0] - stops[s - 1][0]);
+      const r = Math.round(c0[0] + (c1[0] - c0[0]) * k);
+      const g = Math.round(c0[1] + (c1[1] - c0[1]) * k);
+      const b = Math.round(c0[2] + (c1[2] - c0[2]) * k);
+      return `rgb(${r},${g},${b})`;
+    }
+  }
+  return 'rgb(236,88,56)';
+}
 
 // Честная волна: непрерывная огибающая - верхняя и нижняя границы одной заливкой,
 // без зазоров и "шляпок". Тишина видна тонкой линией.
@@ -94,12 +123,16 @@ export function WaveformTimeline({
   onPlayheadTimeUpdate,
   onTapSeek,
   manualPlayheadTime,
+  freqZoomRange = 'full',
+  onFreqZoomChange,
   waveData,
   peaksData,
   markerTimes,
+  spectrumData,
 }: Props) {
   const { t } = useLanguage();
   const [detailWidth, setDetailWidth] = useState(300);
+  const [freqOpen, setFreqOpen] = useState(false);
   const [overviewWidth, setOverviewWidth] = useState(300);
   const [isDragging, setIsDragging] = useState<'start' | 'end' | null>(null);
   const initialSel = useRef<{ start: number; end: number } | null>(null);
@@ -290,6 +323,17 @@ export function WaveformTimeline({
     [waveData, mockWaveData]
   );
 
+  // Реальный спектр из PCM (если передан) вместо демо-кривой; без данных — пустая сетка.
+  const frequencyData = useMemo<number[][] | null>(
+    () => (spectrumData && spectrumData.length >= 4 ? spectrumData : null),
+    [spectrumData]
+  );
+  const emptyFreqData = useMemo(() => {
+    const data: number[][] = [];
+    for (let i = 0; i < 64; i++) data.push([0, 0, 0, 0, 0]);
+    return data;
+  }, []);
+
   const overviewBars = useMemo(() => {
     const src = peaksData && peaksData.peaks.length >= 20 ? peaksData.peaks : waveformData;
     if (!src || src.length < 10) return [] as number[];
@@ -311,13 +355,14 @@ export function WaveformTimeline({
 
   const visibleBars = useMemo(() => {
     if (zoomLevel === 1) {
-      return waveformData.map((amp, idx) => ({ amp, percent: idx / waveformData.length }));
+      return waveformData.map((amp, idx) => ({ amp, percent: idx / waveformData.length, freqIdx: idx }));
     }
     const startIdx = Math.floor(viewStart * waveformData.length);
     const endIdx = Math.ceil(viewEnd * waveformData.length);
     return waveformData.slice(startIdx, endIdx).map((amp, idx) => ({
       amp,
       percent: (startIdx + idx) / waveformData.length,
+      freqIdx: startIdx + idx,
     }));
   }, [waveformData, viewStart, viewEnd, zoomLevel]);
 
@@ -421,6 +466,20 @@ export function WaveformTimeline({
     return out;
   }, [regions, waveformData, peaksData, detailWidth, viewStart, visibleRange, activeRegionId, applyZoom]);
 
+  const freqVisible = useMemo(() => {
+    const src = frequencyData ?? emptyFreqData;
+    if (zoomLevel === 1) return src;
+    const startIdx = Math.floor(viewStart * src.length);
+    const endIdx = Math.ceil(viewEnd * src.length);
+    return src.slice(startIdx, endIdx);
+  }, [frequencyData, emptyFreqData, viewStart, viewEnd, zoomLevel]);
+  const freqBandFilter = useCallback((b: number) => {
+    if (freqZoomRange === 'low') return b <= 1;
+    if (freqZoomRange === 'mid') return b >= 1 && b <= 3;
+    if (freqZoomRange === 'high') return b >= 3;
+    return true;
+  }, [freqZoomRange]);
+
   const calibrateDetail = () => {
     detailViewRef.current?.measureInWindow((x, _y, w) => {
       if (typeof x === 'number' && isFinite(x) && w > 1) {
@@ -445,6 +504,9 @@ export function WaveformTimeline({
     setOverviewWidth(e.nativeEvent.layout.width);
     calibrateOverview();
   };
+  const [freqWidth, setFreqWidth] = useState(300);
+  const handleFreqLayout = (e: LayoutChangeEvent) => setFreqWidth(e.nativeEvent.layout.width);
+
   const startHandleResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
@@ -632,6 +694,14 @@ export function WaveformTimeline({
         ],
       })
     : null;
+
+  const freqBandLabels = [
+    t('editor.freqLow'),
+    t('editor.freqMidLow'),
+    t('editor.freqMid'),
+    t('editor.freqMidHigh'),
+    t('editor.freqHigh'),
+  ];
 
   return (
     <View style={styles.container}>
@@ -893,6 +963,95 @@ export function WaveformTimeline({
           );
         })}
       </View>
+
+      {/* FREQUENCY / SPECTROGRAM — сворачиваемая панель */}
+      <View style={styles.freqToggleRow}>
+        <Pressable style={styles.freqToggle} onPress={() => setFreqOpen((v) => !v)} hitSlop={6}>
+          <MaterialIcons name="graphic-eq" size={12} color={colors.textSecondary} />
+          <Text style={styles.freqToggleText}>{t('editor.freqPanelTitle')}</Text>
+          <MaterialIcons name={freqOpen ? 'expand-less' : 'expand-more'} size={16} color={colors.textMuted} />
+        </Pressable>
+        {freqOpen && onFreqZoomChange ? (
+          <View style={styles.freqZoomChips}>
+            {(['full', 'low', 'mid', 'high'] as const).map((range) => {
+              const isActive = freqZoomRange === range;
+              return (
+                <Pressable
+                  key={range}
+                  style={[styles.freqZoomChip, isActive && styles.freqZoomChipActive]}
+                  onPress={() => onFreqZoomChange(range)}
+                  hitSlop={4}
+                >
+                  <Text style={[styles.freqZoomChipText, isActive && styles.freqZoomChipTextActive]}>
+                    {t(`editor.freqZoom${range.charAt(0).toUpperCase() + range.slice(1)}`)}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+      </View>
+      {freqOpen ? (
+      <View style={styles.freqRow}>
+        <View style={styles.freqLabels} pointerEvents="none">
+          {(() => {
+            let labels = freqBandLabels;
+            if (freqZoomRange === 'low') labels = [t('editor.freqLow'), '250Hz', '500Hz', '750Hz', '1kHz'];
+            else if (freqZoomRange === 'mid') labels = ['500Hz', '1kHz', '2kHz', '3kHz', '4kHz'];
+            else if (freqZoomRange === 'high') labels = ['4kHz', '6kHz', '10kHz', '14kHz', '20kHz'];
+            return labels.map((label, i) => (
+              <Text key={i} style={styles.freqLabel}>{label}</Text>
+            ));
+          })()}
+        </View>
+        <View style={styles.freqContainer} onLayout={handleFreqLayout}>
+          <View style={styles.freqGrid} pointerEvents="none">
+            {freqWidth > 4 ? (() => {
+              const w = Math.max(1, Math.round(freqWidth));
+              const h = FREQ_HEIGHT;
+              const cols = Math.max(1, freqVisible.length);
+              const colW = w / cols;
+              const bandH = h / FREQ_BANDS;
+              // Сглаживание по соседним колонкам: сплошное поле вместо отдельных полос.
+              const smoothed: number[][] = freqVisible.map((col, i) =>
+                col.map((v, b) => {
+                  const a = freqVisible[i - 1]?.[b] ?? v;
+                  const c = freqVisible[i + 1]?.[b] ?? v;
+                  return (a + v + c) / 3;
+                })
+              );
+              // Контраст: если спектр в целом тихий — растягиваем максимум к заметной яркости.
+              let maxI = 0.0001;
+              for (const col of smoothed) for (const v of col) if (v > maxI) maxI = v;
+              const gain = maxI < 0.45 ? Math.min(3.5, 0.85 / maxI) : 1;
+              const rects: React.ReactElement[] = [];
+              smoothed.forEach((col, colIdx) => {
+                col.forEach((intensity, bIdx) => {
+                  if (!freqBandFilter(bIdx)) return;
+                  const boosted = Math.max(0, Math.min(1, (freqZoomRange !== 'full' ? intensity * 1.4 : intensity) * gain));
+                  rects.push(
+                    <Rect
+                      key={`fq-${colIdx}-${bIdx}`}
+                      x={colIdx * colW}
+                      y={h - (bIdx + 1) * bandH}
+                      width={colW + 0.5}
+                      height={bandH}
+                      fill={specColor(boosted)}
+                      fillOpacity={1}
+                    />
+                  );
+                });
+              });
+              return (
+                <Svg width="100%" height="100%" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none">
+                  {rects}
+                </Svg>
+              );
+            })() : null}
+          </View>
+        </View>
+      </View>
+      ) : null}
 
       {zoomLevel > 1 ? (
         <View style={styles.scrollBar} {...scrollBarResponder.panHandlers}>
@@ -1225,6 +1384,59 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   markerLine: { width: 1, height: 82, backgroundColor: 'rgba(255,255,255,0.3)' },
+  freqZoomChips: {
+    flexDirection: 'row',
+    gap: 3,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: 8,
+    padding: 2,
+  },
+  freqZoomChip: {
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  freqZoomChipActive: { backgroundColor: colors.accentPrimary },
+  freqZoomChipText: { color: colors.textSecondary, fontSize: 9, fontWeight: '700' },
+  freqZoomChipTextActive: { color: colors.background },
+  freqRow: {
+    flexDirection: 'row',
+    height: FREQ_HEIGHT,
+    marginTop: 2,
+    marginBottom: 4,
+    gap: 4,
+  },
+  freqLabels: {
+    width: 40,
+    justifyContent: 'space-around',
+    alignItems: 'flex-end',
+    paddingVertical: 2,
+  },
+  freqLabel: {
+    color: colors.textMuted,
+    fontSize: 8,
+    fontFamily: 'monospace',
+    fontWeight: '600',
+  },
+  freqContainer: {
+    flex: 1,
+    height: FREQ_HEIGHT,
+    backgroundColor: colors.background,
+    borderRadius: borderRadius.sm,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+  },
+  freqGrid: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 0.5,
+  },
+  freqColumn: {
+    flex: 1,
+    flexDirection: 'column-reverse',
+    height: '100%',
+  },
   scrollBar: { height: 16, marginTop: 6, justifyContent: 'center', position: 'relative' },
   scrollBarTrack: { height: 4, backgroundColor: colors.surfaceElevated, borderRadius: 2 },
   scrollBarThumb: {
@@ -1251,6 +1463,21 @@ const styles = StyleSheet.create({
   detailValue: { color: colors.textPrimary, fontWeight: '600' },
   rulerRow: { height: 12, marginHorizontal: 2, marginBottom: 4 },
   rulerSvg: { flex: 1 },
+  freqToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 4,
+    marginBottom: 2,
+  },
+  freqToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 4,
+    paddingRight: 8,
+  },
+  freqToggleText: { color: colors.textSecondary, fontSize: 11, fontWeight: '700' },
 });
 
 
