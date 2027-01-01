@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v31 · 02.01.2027';
+const GUIDE_VERSION = 'v32 · 02.01.2027';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;

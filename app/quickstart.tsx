@@ -222,6 +222,7 @@ export default function QuickStartScreen() {
             dwellMs={dwellMs}
             cansMode={cansMode}
             voices={voices}
+            onDwellChange={(v) => { if (Number.isFinite(v)) setDwellMs(v); }}
             onDwellCommit={handleDwellCommit}
             onSourceChange={handleSourceChange}
             onVoicesChange={handleVoicesChange}
@@ -246,6 +247,7 @@ function PresetCard({
   dwellMs,
   cansMode,
   voices,
+  onDwellChange,
   onDwellCommit,
   onSourceChange,
   onVoicesChange,
@@ -263,6 +265,7 @@ function PresetCard({
   dwellMs: number;
   cansMode: boolean;
   voices: number;
+  onDwellChange: (ms: number) => void;
   onDwellCommit: (ms: number) => void;
   onSourceChange: (cans: boolean) => void;
   onVoicesChange: (n: number) => void;
@@ -338,7 +341,7 @@ function PresetCard({
             minimumTrackTintColor="#58A6FF"
             maximumTrackTintColor="#3A4A5A"
             thumbTintColor="#58A6FF"
-            onValueChange={(v: number) => { if (Number.isFinite(v)) setDwellMs(v); }}
+            onValueChange={(v: number) => { if (Number.isFinite(v)) onDwellChange(v); }}
             onSlidingComplete={(v: number) => { if (Number.isFinite(v)) onDwellCommit(v); }}
           />
           {dwellActive ? (
