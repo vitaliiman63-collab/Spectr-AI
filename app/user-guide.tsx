@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v25 · 01.01.2027';
+const GUIDE_VERSION = 'v26 · 01.01.2027';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -148,7 +148,7 @@ const GUIDE_EN: GuideSection[] = [
     color: '#58A6FF',
     title: 'GETTING STARTED (Home tab)',
     items: [
-      'Quick Start — hints and ready-made recording presets.',
+      'Quick Start — ready-made recording presets: «Launch session» turns the signal on through the speaker and records the microphone right away. «Radio Scan» has a scan step selector on its card: 100–500 ms, changeable before and during a session; a session records 30 seconds, stop it on the Home tab.',
       'Import Media — load your own audio file from the phone.',
       'Record Microphone — record your voice or surroundings.',
       'Record AUX — record from an external source.',

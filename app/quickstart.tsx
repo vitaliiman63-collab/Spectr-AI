@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -8,54 +8,24 @@ import { useAlert } from '@/template';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useRecordingSessions } from '@/hooks/useRecordingSessions';
 import { useAudioRecorder } from '@/hooks/useAudioRecorder';
+import { engineStart, engineStop } from '@/services/signalEngine';
+
+const DWELL_OPTIONS = [100, 200, 300, 400, 500];
+const DEFAULT_DWELL_MS = 200;
 
 interface PresetData {
   id: 'ghost_hunt' | 'radio_scan' | 'scientific' | 'voice_clean';
   icon: keyof typeof MaterialIcons.glyphMap;
   color: string;
-  generator: string;
-  amplitude: string;
-  filters: string;
-  aiSensitivity: string;
 }
 
+// Описания пресетов — честные строки из словаря: что реально включает сессия.
+// Радиосканер играет синтез «переключения каналов», шаг задаётся на карточке.
 const PRESET_DATA: PresetData[] = [
-  {
-    id: 'ghost_hunt',
-    icon: 'radar',
-    color: '#A371F7',
-    generator: 'White Noise + FM Sweep (20–8000 Hz)',
-    amplitude: '-18 dB',
-    filters: 'Bandpass 300–3500 Hz, Noise Gate',
-    aiSensitivity: 'High (threshold 0.55)',
-  },
-  {
-    id: 'radio_scan',
-    icon: 'wifi-tethering',
-    color: '#58A6FF',
-    generator: 'FM Sweep 88–108 MHz sim, 200ms dwell',
-    amplitude: '-12 dB',
-    filters: 'Demodulation filter, AGC',
-    aiSensitivity: 'Balanced (threshold 0.65)',
-  },
-  {
-    id: 'scientific',
-    icon: 'science',
-    color: '#3FB950',
-    generator: 'Pink Noise (1/f spectrum)',
-    amplitude: '-24 dB',
-    filters: 'Flat response, no processing',
-    aiSensitivity: 'Strict (threshold 0.80)',
-  },
-  {
-    id: 'voice_clean',
-    icon: 'record-voice-over',
-    color: '#D29922',
-    generator: 'Off (Microphone input only)',
-    amplitude: 'Auto-gain',
-    filters: 'Mic only — cleanup in editor',
-    aiSensitivity: '—',
-  },
+  { id: 'ghost_hunt', icon: 'radar', color: '#A371F7' },
+  { id: 'radio_scan', icon: 'wifi-tethering', color: '#58A6FF' },
+  { id: 'scientific', icon: 'science', color: '#3FB950' },
+  { id: 'voice_clean', icon: 'record-voice-over', color: '#D29922' },
 ];
 
 export default function QuickStartScreen() {
@@ -66,6 +36,56 @@ export default function QuickStartScreen() {
   const rec = useRecordingSessions();
   // Единый движок записи: LiveMonitor на главном экране увидит ту же запись
   const mic = useAudioRecorder();
+  const [dwellMs, setDwellMs] = useState(DEFAULT_DWELL_MS);
+  const [engineError, setEngineError] = useState(false);
+  // Какой пресет сейчас звучит (для перезапуска при смене dwell)
+  const activePresetRef = useRef<PresetData['id'] | null>(null);
+  const dwellRef = useRef(dwellMs);
+  dwellRef.current = dwellMs;
+
+  const signalFor = (id: PresetData['id']) => {
+    switch (id) {
+      case 'ghost_hunt': return 'white' as const;
+      case 'radio_scan': return 'fm_scan' as const;
+      case 'scientific': return 'pink' as const;
+      case 'voice_clean': return null;
+    }
+  };
+
+  const presetConfig = (id: PresetData['id'], dwell: number) => {
+    switch (id) {
+      case 'ghost_hunt':
+        return [t('quickstart.cfgGhostGenerator'), t('quickstart.cfgGhostAmplitude'), t('quickstart.cfgGhostFilters'), t('quickstart.cfgGhostAi')];
+      case 'radio_scan':
+        return [
+          t('quickstart.cfgRadioGenerator', { ms: dwell }),
+          t('quickstart.cfgRadioAmplitude'),
+          t('quickstart.cfgRadioFilters'),
+          t('quickstart.cfgRadioAi'),
+        ];
+      case 'scientific':
+        return [t('quickstart.cfgSciGenerator'), t('quickstart.cfgSciAmplitude'), t('quickstart.cfgSciFilters'), t('quickstart.cfgSciAi')];
+      case 'voice_clean':
+        return [t('quickstart.cfgVoiceGenerator'), t('quickstart.cfgVoiceAmplitude'), t('quickstart.cfgVoiceFilters'), t('quickstart.cfgVoiceAi')];
+    }
+  };
+
+  // Остановка записи на любом экране гасит и генератор сессии
+  useEffect(() => {
+    if (!rec.isRecording && activePresetRef.current) {
+      engineStop();
+      activePresetRef.current = null;
+      setEngineError(false);
+    }
+  }, [rec.isRecording]);
+
+  // Смена шага сканера на ходу: перезапускаем сигнал с новым dwell
+  const handleDwellChange = (ms: number) => {
+    setDwellMs(ms);
+    if (rec.isRecording && activePresetRef.current === 'radio_scan') {
+      void engineStart('fm_scan', { dwellMs: ms });
+    }
+  };
 
   const getPresetTitle = (id: PresetData['id']) => {
     switch (id) {
@@ -112,21 +132,31 @@ export default function QuickStartScreen() {
       );
       return;
     }
+    // Сигнал пресета звучит из динамика, микрофон его записывает — настоящая сессия
+    const signal = signalFor(preset.id);
+    let engineOk = true;
+    if (signal) {
+      engineOk = await engineStart(signal, { dwellMs: dwellRef.current });
+      if (!engineOk) setEngineError(true);
+    }
     // Реальный старт записи с микрофона: без этого «сессия» была только табличкой
     const started = await mic.start('wav', 30);
     if (!started) {
+      if (signal) engineStop();
+      setEngineError(false);
       showAlert(
         t('common.error'),
         mic.error === 'permission' ? t('studio.permissionDeniedMsg') : (mic.error ?? 'unknown')
       );
       return;
     }
+    activePresetRef.current = signal ? preset.id : null;
     if (!rec.isRecording) {
       rec.startRecording(`quickstart:${preset.id}`, getPresetTitle(preset.id), preset.color, getPresetKey(preset.id));
     }
     showAlert(
       t('quickstart.sessionStartedTitle'),
-      t('quickstart.sessionStartedMsg', { name: getPresetTitle(preset.id), gen: preset.generator }),
+      t('quickstart.sessionStartedMsg', { name: getPresetTitle(preset.id), gen: presetConfig(preset.id, dwellRef.current)[0] }),
       [{ text: t('quickstart.goToStudio'), onPress: () => router.replace('/(tabs)') }]
     );
   };
@@ -160,6 +190,11 @@ export default function QuickStartScreen() {
             title={getPresetTitle(preset.id)}
             description={getPresetDesc(preset.id)}
             noiseType={getPresetNoise(preset.id)}
+            config={presetConfig(preset.id, dwellMs)}
+            dwellMs={dwellMs}
+            onDwellChange={handleDwellChange}
+            dwellActive={rec.isRecording && activePresetRef.current === 'radio_scan'}
+            engineError={engineError}
             onLaunch={handleLaunch}
             t={t}
           />
@@ -174,6 +209,11 @@ function PresetCard({
   title,
   description,
   noiseType,
+  config,
+  dwellMs,
+  onDwellChange,
+  dwellActive,
+  engineError,
   onLaunch,
   t,
 }: {
@@ -181,6 +221,11 @@ function PresetCard({
   title: string;
   description: string;
   noiseType: string;
+  config: [string, string, string, string];
+  dwellMs: number;
+  onDwellChange: (ms: number) => void;
+  dwellActive: boolean;
+  engineError: boolean;
   onLaunch: (p: PresetData) => void;
   t: (key: string, params?: Record<string, string | number>) => string;
 }) {
@@ -198,12 +243,44 @@ function PresetCard({
 
       <Text style={styles.cardDescription}>{description}</Text>
 
+      {preset.id === 'radio_scan' ? (
+        <View style={styles.dwellBlock}>
+          <Text style={styles.dwellLabel}>{t('quickstart.dwellLabel')}</Text>
+          <View style={styles.dwellRow}>
+            {DWELL_OPTIONS.map((ms) => (
+              <Pressable
+                key={ms}
+                onPress={() => onDwellChange(ms)}
+                style={[
+                  styles.dwellChip,
+                  dwellMs === ms && styles.dwellChipActive,
+                ]}
+              >
+                <Text style={[
+                  styles.dwellChipText,
+                  dwellMs === ms && styles.dwellChipTextActive,
+                ]}>
+                  {t('quickstart.dwellMs', { ms })}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          {dwellActive ? (
+            <Text style={styles.dwellHint}>{t('quickstart.dwellLiveHint')}</Text>
+          ) : null}
+        </View>
+      ) : null}
+
       <View style={styles.configGrid}>
-        <ConfigRow label={t('quickstart.cfgGenerator')} value={preset.generator} />
-        <ConfigRow label={t('quickstart.cfgAmplitude')} value={preset.amplitude} />
-        <ConfigRow label={t('quickstart.cfgFilters')} value={preset.filters} />
-        <ConfigRow label={t('quickstart.cfgAiSensitivity')} value={preset.aiSensitivity} />
+        <ConfigRow label={t('quickstart.cfgGenerator')} value={config[0]} />
+        <ConfigRow label={t('quickstart.cfgAmplitude')} value={config[1]} />
+        <ConfigRow label={t('quickstart.cfgFilters')} value={config[2]} />
+        <ConfigRow label={t('quickstart.cfgAiSensitivity')} value={config[3]} />
       </View>
+
+      {engineError ? (
+        <Text style={styles.engineErrorText}>{t('quickstart.engineNotStarted')}</Text>
+      ) : null}
 
       <Pressable
         style={({ pressed }) => [
@@ -266,6 +343,18 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceElevated, borderRadius: borderRadius.sm,
     padding: spacing.sm + 4, gap: spacing.sm,
   },
+  dwellBlock: { gap: spacing.sm + 2 },
+  dwellLabel: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+  dwellRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  dwellChip: {
+    paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: borderRadius.sm,
+    borderWidth: 1, borderColor: colors.surfaceBorder, backgroundColor: colors.surfaceElevated,
+  },
+  dwellChipActive: { borderColor: '#58A6FF', backgroundColor: '#58A6FF20' },
+  dwellChipText: { color: colors.textSecondary, fontSize: 12, fontFamily: 'monospace' },
+  dwellChipTextActive: { color: '#58A6FF', fontWeight: '700' },
+  dwellHint: { color: colors.textMuted, fontSize: 11 },
+  engineErrorText: { color: colors.aiHighConfidence, fontSize: 12, lineHeight: 17 },
   configRow: { flexDirection: 'row', gap: spacing.sm },
   configLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '600', width: 110, letterSpacing: 0.3 },
   configValue: { color: colors.textPrimary, fontSize: 11, fontFamily: 'monospace', flex: 1 },

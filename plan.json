@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2027-01-01T22:35:00Z",
+  "updated": "2027-01-01T22:52:00Z",
   "sections": [
     {
       "id": "photo",
@@ -44,6 +44,11 @@
       "ru": "Аудио",
       "en": "Audio",
       "steps": [
+        {
+          "ru": "Пресеты Быстрого старта: настоящий звук, у радиосканера — настраиваемый шаг",
+          "en": "Quick Start presets: real sound, radio scan with adjustable step",
+          "status": "done"
+        },
         {
           "ru": "Тест «Нейро»-очистки звука",
           "en": "Test the AI audio cleanup",
