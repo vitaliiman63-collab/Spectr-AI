@@ -2,6 +2,55 @@
 // Собираем WAV-файлы и играем их через динамик (expo-audio). Файл генерируется
 // один раз и кэшируется, чтобы повторные запуски не пересчитывали сэмплы.
 import * as FileSystem from 'expo-file-system';
+import { diagLog } from './diagnostics';
+
+// Пока файл пишется, повторные вызовы ждут ту же запись, а не пишут
+// в тот же файл параллельно: одновременные writeAsStringAsync в один путь
+// на Android вешались и приводили к крашу процесса (журнал 01.01.2027).
+const pendingWav = new Map<string, Promise<string | null>>();
+
+const WRITE_TIMEOUT_MS = 8000; // зависшая запись не блокирует запуск навсегда
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([
+    p,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
+  ]);
+}
+
+async function ensureWavFile(key: string, build: () => Int16Array): Promise<string | null> {
+  const cached = wavFiles.get(key);
+  if (cached) return cached;
+  const inFlight = pendingWav.get(key);
+  if (inFlight) return inFlight;
+  const task = (async () => {
+    try {
+      const dir = FileSystem.cacheDirectory;
+      if (!dir) return null;
+      const fileUri = `${dir}spectrai_gen_${key}.wav`;
+      const info = await FileSystem.getInfoAsync(fileUri);
+      if (!info.exists) {
+        const samples = build();
+        diagLog('gen', `write:${key}`);
+        await FileSystem.writeAsStringAsync(
+          fileUri,
+          encodeWav(samples, GEN_SAMPLE_RATE),
+          { encoding: FileSystem.EncodingType.Base64 }
+        );
+        diagLog('gen', `write:ok:${key}`);
+      }
+      wavFiles.set(key, fileUri);
+      return fileUri;
+    } catch (e) {
+      const reason = e instanceof Error ? e.message.slice(0, 80) : 'unknown';
+      diagLog('gen', `write:fail:${key} ${reason}`, 'error');
+      return null;
+    }
+  })();
+  pendingWav.set(key, task);
+  void task.finally(() => { pendingWav.delete(key); });
+  return withTimeout(task, WRITE_TIMEOUT_MS) as Promise<string | null>;
+}
 
 export const GEN_SAMPLE_RATE = 44100;
 const wavFiles = new Map<string, string>();
@@ -49,141 +98,56 @@ function encodeWav(samples: Int16Array, sampleRate: number): string {
   return bytesToBase64(buf);
 }
 
-async function ensureGenWav(type: string, toneFreq: number): Promise<string | null> {
-  const key = type === 'tone' ? `tone_${toneFreq}` : type;
-  const cached = wavFiles.get(key);
-  if (cached) return cached;
-  try {
-    const dir = FileSystem.cacheDirectory;
-    if (!dir) return null;
-    const fileUri = `${dir}spectrai_gen_${key}.wav`;
-    const info = await FileSystem.getInfoAsync(fileUri);
-    if (!info.exists) {
-      const sr = GEN_SAMPLE_RATE;
-      let n: number;
-      if (type === 'tone') {
-        const cycles = Math.max(1, Math.round(toneFreq * 2)); // ~2 с, фаза непрерывна на стыке лупа
-        n = Math.round((cycles / toneFreq) * sr);
-      } else {
-        n = Math.round((type === 'sweep' ? 8 : 6) * sr);
-      }
-      const samples = new Int16Array(n);
-      if (type === 'white') {
-        for (let i = 0; i < n; i++) samples[i] = Math.round((Math.random() * 2 - 1) * 32000);
-      } else if (type === 'pink') {
-        let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-        for (let i = 0; i < n; i++) {
-          const wv = Math.random() * 2 - 1;
-          b0 = 0.99886 * b0 + wv * 0.0555179;
-          b1 = 0.99332 * b1 + wv * 0.0750759;
-          b2 = 0.969 * b2 + wv * 0.153852;
-          b3 = 0.8665 * b3 + wv * 0.3104856;
-          b4 = 0.55 * b4 + wv * 0.5329522;
-          b5 = -0.7616 * b5 - wv * 0.016898;
-          const out = b0 + b1 + b2 + b3 + b4 + b5 + b6 + wv * 0.5362;
-          b6 = wv * 0.115926;
-          samples[i] = Math.round(Math.max(-1, Math.min(1, out * 0.11)) * 32000);
-        }
-      } else if (type === 'tone') {
-        for (let i = 0; i < n; i++) {
-          samples[i] = Math.round(Math.sin((2 * Math.PI * toneFreq * i) / sr) * 30000);
-        }
-      } else if (type !== 'fm_scan') {
-        // Лог-свип 20 Гц → 20 кГц за 8 секунд
-        const T = 8; const k = Math.log(20000 / 20);
-        let phase = 0;
-        for (let i = 0; i < n; i++) {
-          const t = i / sr;
-          const f = 20 * Math.exp((t / T) * k);
-          phase += (2 * Math.PI * f) / sr;
-          samples[i] = Math.round(Math.sin(phase) * 30000);
-        }
-      }
-      await FileSystem.writeAsStringAsync(fileUri, encodeWav(samples, sr), { encoding: FileSystem.EncodingType.Base64 });
-    }
-    wavFiles.set(key, fileUri);
-    return fileUri;
-  } catch {
-    return null;
-  }
-}
-
-// «Консервная банка»: 5 синтетических станций-псевдоголосов. Это синтетика,
-// не настоящий язык: у каждой станции своя высота «голоса» и темп слогов,
-// звучит как бормотание на непонятном языке. Куски по dwell-интервалу
-// перемешиваются в случайном порядке (например 1-3-2-5-4).
-const STATION_F0 = [88, 118, 150, 196, 245];
-const STATION_RATE = [1.0, 0.8, 1.25, 0.9, 1.15];
-
-function buildCansSamples(dwellMs: number): Int16Array {
+function buildSamples(type: string, toneFreq: number): Int16Array {
   const sr = GEN_SAMPLE_RATE;
-  const loopSec = 8;
-  const n = Math.round(loopSec * sr);
+  let n: number;
+  if (type === 'tone') {
+    const cycles = Math.max(1, Math.round(toneFreq * 2)); // ~2 с, фаза непрерывна на стыке лупа
+    n = Math.round((cycles / toneFreq) * sr);
+  } else {
+    n = Math.round((type === 'sweep' ? 8 : 6) * sr);
+  }
   const samples = new Int16Array(n);
-  let idx = 0;
-  while (idx < n) {
-    const st = Math.floor(Math.random() * STATION_F0.length);
-    const chunkLen = Math.round((dwellMs / 1000) * sr);
-    const rate = STATION_RATE[st];
-    const base = STATION_F0[st];
-    let pos = 0;
-    let syllLeft = 0, syllTotal = 0;
-    let noiseLeft = 0;
-    let f0 = base;
-    while (pos < chunkLen && idx < n) {
-      if (syllLeft <= 0 && noiseLeft <= 0) {
-        const roll = Math.random();
-        if (roll < 0.18) {
-          // согласный-шум
-          noiseLeft = Math.max(1, Math.round(sr * (0.015 + Math.random() * 0.03)));
-        } else if (roll < 0.3) {
-          // пауза между слогами
-          const pause = Math.max(1, Math.round(sr * (0.03 + Math.random() * 0.05) / rate));
-          for (let i = 0; i < pause && idx < n; i++, idx++, pos++) samples[idx] = 0;
-          continue;
-        } else {
-          syllTotal = Math.max(1, Math.round(sr * (0.09 + Math.random() * 0.2) / rate));
-          syllLeft = syllTotal;
-          f0 = base * (0.85 + Math.random() * 0.35);
-        }
-      }
-      let v = 0;
-      if (syllLeft > 0) {
-        const env = Math.sin((Math.PI * (syllTotal - syllLeft)) / syllTotal);
-        let s = 0;
-        for (let k = 1; k <= 7; k++) {
-          s += Math.sin((2 * Math.PI * f0 * k * pos) / sr) / Math.pow(k, 1.6);
-        }
-        v = s * env * 0.4;
-        syllLeft--;
-      } else if (noiseLeft > 0) {
-        v = (Math.random() * 2 - 1) * 0.5;
-        noiseLeft--;
-      }
-      samples[idx] = Math.round(Math.max(-1, Math.min(1, v)) * 26000);
-      idx++;
-      pos++;
+  if (type === 'white') {
+    for (let i = 0; i < n; i++) samples[i] = Math.round((Math.random() * 2 - 1) * 32000);
+  } else if (type === 'pink') {
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < n; i++) {
+      const wv = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + wv * 0.0555179;
+      b1 = 0.99332 * b1 + wv * 0.0750759;
+      b2 = 0.969 * b2 + wv * 0.153852;
+      b3 = 0.8665 * b3 + wv * 0.3104856;
+      b4 = 0.55 * b4 + wv * 0.5329522;
+      b5 = -0.7616 * b5 - wv * 0.016898;
+      const out = b0 + b1 + b2 + b3 + b4 + b5 + b6 + wv * 0.5362;
+      b6 = wv * 0.115926;
+      samples[i] = Math.round(Math.max(-1, Math.min(1, out * 0.11)) * 32000);
+    }
+  } else if (type === 'tone') {
+    for (let i = 0; i < n; i++) {
+      samples[i] = Math.round(Math.sin((2 * Math.PI * toneFreq * i) / sr) * 30000);
+    }
+  } else if (type !== 'fm_scan') {
+    // Лог-свип 20 Гц → 20 кГц за 8 секунд
+    const T = 8; const k = Math.log(20000 / 20);
+    let phase = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / sr;
+      const f = 20 * Math.exp((t / T) * k);
+      phase += (2 * Math.PI * f) / sr;
+      samples[i] = Math.round(Math.sin(phase) * 30000);
     }
   }
   return samples;
 }
 
+export async function ensureGenWav(type: string, toneFreq: number): Promise<string | null> {
+  const key = type === 'tone' ? `tone_${toneFreq}` : type;
+  return ensureWavFile(key, () => buildSamples(type, toneFreq));
+}
+
 export async function ensureRadioCansWav(dwellMs: number): Promise<string | null> {
   const key = `radio_cans_${Math.round(dwellMs)}`;
-  const cached = wavFiles.get(key);
-  if (cached) return cached;
-  try {
-    const dir = FileSystem.cacheDirectory;
-    if (!dir) return null;
-    const fileUri = `${dir}spectrai_gen_${key}.wav`;
-    const info = await FileSystem.getInfoAsync(fileUri);
-    if (!info.exists) {
-      const samples = buildCansSamples(dwellMs);
-      await FileSystem.writeAsStringAsync(fileUri, encodeWav(samples, GEN_SAMPLE_RATE), { encoding: FileSystem.EncodingType.Base64 });
-    }
-    wavFiles.set(key, fileUri);
-    return fileUri;
-  } catch {
-    return null;
-  }
+  return ensureWavFile(key, () => buildCansSamples(dwellMs));
 }

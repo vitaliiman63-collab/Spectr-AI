@@ -42,6 +42,8 @@ export default function QuickStartScreen() {
   const [cansMode, setCansMode] = useState(true); // true = canned (offline), false = internet
   const [voices, setVoices] = useState(2);
   const [engineError, setEngineError] = useState(false);
+  // Блокировка запуска: пока старт идёт, повторные нажатия игнорируются
+  const [launching, setLaunching] = useState(false);
   // Какой пресет сейчас звучит (для перезапуска при смене dwell)
   const activePresetRef = useRef<PresetData['id'] | null>(null);
   const dwellRef = useRef(dwellMs);
@@ -143,6 +145,7 @@ export default function QuickStartScreen() {
   };
 
   const handleLaunch = async (preset: PresetData) => {
+    if (launching) return; // запуск уже идёт — не плодим параллельные запуски
     if (mic.isRecording) {
       showAlert(
         t('quickstart.sessionStartedTitle'),
@@ -151,6 +154,8 @@ export default function QuickStartScreen() {
       );
       return;
     }
+    setLaunching(true);
+    try {
     // Сигнал пресета звучит из динамика, микрофон его записывает — настоящая сессия
     const signal = preset.id === 'radio_scan' ? radioSignal(cansModeRef.current) : (preset.id === 'ghost_hunt' ? 'white' as const : preset.id === 'scientific' ? 'pink' as const : null);
     let engineOk = true;
@@ -174,7 +179,9 @@ export default function QuickStartScreen() {
       rec.startRecording(`quickstart:${preset.id}`, getPresetTitle(preset.id), preset.color, getPresetKey(preset.id));
     }
     // Сразу в Студию: там запись уже идёт, монитор и кнопка остановки под рукой
-    router.replace('/(tabs)');
+    router.replace('/(tabs)');    } finally {
+      setLaunching(false);
+    }
   };
 
   return (
@@ -215,6 +222,7 @@ export default function QuickStartScreen() {
             onVoicesChange={handleVoicesChange}
             dwellActive={rec.isRecording && activePresetRef.current === 'radio_scan'}
             engineError={engineError}
+            launching={launching}
             onLaunch={handleLaunch}
             t={t}
           />
@@ -238,6 +246,7 @@ function PresetCard({
   onVoicesChange,
   dwellActive,
   engineError,
+  launching,
   onLaunch,
   t,
 }: {
@@ -254,6 +263,7 @@ function PresetCard({
   onVoicesChange: (n: number) => void;
   dwellActive: boolean;
   engineError: boolean;
+  launching: boolean;
   onLaunch: (p: PresetData) => void;
   t: (key: string, params?: Record<string, string | number>) => string;
 }) {
@@ -345,13 +355,14 @@ function PresetCard({
       <Pressable
         style={({ pressed }) => [
           styles.launchButton,
-          { borderColor: preset.color, backgroundColor: pressed ? `${preset.color}20` : 'transparent' },
+          { borderColor: preset.color, backgroundColor: pressed ? `${preset.color}20` : 'transparent', opacity: launching ? 0.6 : 1 },
         ]}
+        disabled={launching}
         onPress={() => onLaunch(preset)}
       >
-        <MaterialIcons name="play-arrow" size={20} color={preset.color} />
+        <MaterialIcons name={launching ? 'hourglass-empty' : 'play-arrow'} size={20} color={preset.color} />
         <Text style={[styles.launchText, { color: preset.color }]}>
-          {t('quickstart.launchSession')}
+          {launching ? t('quickstart.launching') : t('quickstart.launchSession')}
         </Text>
       </Pressable>
     </View>

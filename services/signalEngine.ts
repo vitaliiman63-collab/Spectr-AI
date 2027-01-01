@@ -122,7 +122,24 @@ function startNetTimer(dwellMs: number) {
   netTimerRef = setInterval(replaceOneSlot, dwellMs);
 }
 
+let startInFlight: Promise<boolean> | null = null;
+
+// Параллельные нажатия не создают параллельные запуски: все вызовы ждут
+// первый запуск. Повторы от частых нажатий больше не вешают запись сессии.
 export async function engineStart(type: EngineSignal, opts: EngineOptions = {}): Promise<boolean> {
+  if (startInFlight) {
+    diagLog('engine', `busy:${type} (waiting current start)`);
+    return startInFlight;
+  }
+  startInFlight = doEngineStart(type, opts);
+  try {
+    return await startInFlight;
+  } finally {
+    startInFlight = null;
+  }
+}
+
+async function doEngineStart(type: EngineSignal, opts: EngineOptions = {}): Promise<boolean> {
   engineStop();
   diagLog('engine', `start:${type} dwell:${opts.dwellMs ?? '-'} slots:${opts.stations ?? '-'}`);
   if (Platform.OS === 'web') return false; // в веб-превью синтеза нет — честный отказ
@@ -159,7 +176,10 @@ export async function engineStart(type: EngineSignal, opts: EngineOptions = {}):
   } else {
     uri = await ensureGenWav(type);
   }
-  if (!uri) return false;
+  if (!uri) {
+    diagLog('engine', `fail:${type} no-uri`, 'error');
+    return false;
+  }
   try {
     const player: any = createAudioPlayer({ uri } as any);
     player.loop = true; // банка и шум — непрерывные сессии

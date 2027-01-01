@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v28 · 01.01.2027';
+const GUIDE_VERSION = 'v29 · 01.01.2027';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -49,7 +49,7 @@ const GUIDE_RU: GuideSection[] = [
       '«Радио-сканер» — сессия для работы с эфиром.',
       '«Научный» — контролируемая среда (розовый шум) для калиброванных замеров.',
       '«Очистка голоса» — запись речи с последующей AI-обработкой.',
-      '«Запустить сессию» включает запись микрофона с выбранным профилем.',
+      '«Запустить сессию» включает запись микрофона с выбранным профилем. Кнопка на время старта показывает «Запускаем…» и блокируется — одно нажатие достаточно, повторные не нужны.',
       'Чтобы остановить: «Перейти в студию» → главный экран → «Стоп». Запись уйдёт в Библиотеку.',
     ],
   },
@@ -174,7 +174,7 @@ const GUIDE_EN: GuideSection[] = [
       'Radio Scan — a session for radio-ether work.',
       'Scientific — controlled environment (pink noise) for calibrated measurements.',
       'Voice Clean — speech recording with AI processing afterwards.',
-      'Launch Session starts microphone recording with the chosen profile.',
+      'Launch Session starts microphone recording with the chosen profile. While the start is in progress the button shows Starting… and is blocked — one tap is enough, extra taps are not needed.',
       'To stop: Go to Studio → Home tab → Stop. The recording goes to the Library.',
     ],
   },
