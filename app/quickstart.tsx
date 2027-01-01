@@ -40,6 +40,7 @@ export default function QuickStartScreen() {
   const mic = useAudioRecorder();
   const [dwellMs, setDwellMs] = useState(DEFAULT_DWELL_MS);
   const [cansMode, setCansMode] = useState(true); // true = canned (offline), false = internet
+  const [voices, setVoices] = useState(2);
   const [engineError, setEngineError] = useState(false);
   // Какой пресет сейчас звучит (для перезапуска при смене dwell)
   const activePresetRef = useRef<PresetData['id'] | null>(null);
@@ -47,6 +48,8 @@ export default function QuickStartScreen() {
   dwellRef.current = dwellMs;
   const cansModeRef = useRef(cansMode);
   cansModeRef.current = cansMode;
+  const voicesRef = useRef(voices);
+  voicesRef.current = voices;
 
   const radioSignal = (cans: boolean) => (cans ? 'radio_cans' as const : 'radio_net' as const);
 
@@ -82,7 +85,7 @@ export default function QuickStartScreen() {
     const value = Math.max(DWELL_MIN_MS, Math.min(DWELL_MAX_MS, ms));
     setDwellMs(value);
     if (rec.isRecording && activePresetRef.current === 'radio_scan') {
-      void engineStart(radioSignal(cansModeRef.current), { dwellMs: value });
+      void engineStart(radioSignal(cansModeRef.current), { dwellMs: value, stations: voicesRef.current });
     }
   };
 
@@ -90,7 +93,15 @@ export default function QuickStartScreen() {
   const handleSourceChange = (cans: boolean) => {
     setCansMode(cans);
     if (rec.isRecording && activePresetRef.current === 'radio_scan') {
-      void engineStart(radioSignal(cans), { dwellMs: dwellRef.current });
+      void engineStart(radioSignal(cans), { dwellMs: dwellRef.current, stations: voicesRef.current });
+    }
+  };
+
+  // Смена числа одновременных каналов на ходу (только интернет-режим)
+  const handleVoicesChange = (n: number) => {
+    setVoices(n);
+    if (rec.isRecording && activePresetRef.current === 'radio_scan' && !cansModeRef.current) {
+      void engineStart('radio_net', { dwellMs: dwellRef.current, stations: n });
     }
   };
 
@@ -143,7 +154,7 @@ export default function QuickStartScreen() {
     const signal = preset.id === 'radio_scan' ? radioSignal(cansModeRef.current) : (preset.id === 'ghost_hunt' ? 'white' as const : preset.id === 'scientific' ? 'pink' as const : null);
     let engineOk = true;
     if (signal) {
-      engineOk = await engineStart(signal, { dwellMs: dwellRef.current });
+      engineOk = await engineStart(signal, { dwellMs: dwellRef.current, stations: voicesRef.current });
       if (!engineOk) setEngineError(true);
     }
     // Реальный старт записи с микрофона: без этого «сессия» была только табличкой
@@ -197,8 +208,10 @@ export default function QuickStartScreen() {
             config={presetConfig(preset.id, dwellMs)}
             dwellMs={dwellMs}
             cansMode={cansMode}
+            voices={voices}
             onDwellCommit={handleDwellCommit}
             onSourceChange={handleSourceChange}
+            onVoicesChange={handleVoicesChange}
             dwellActive={rec.isRecording && activePresetRef.current === 'radio_scan'}
             engineError={engineError}
             onLaunch={handleLaunch}
@@ -218,8 +231,10 @@ function PresetCard({
   config,
   dwellMs,
   cansMode,
+  voices,
   onDwellCommit,
   onSourceChange,
+  onVoicesChange,
   dwellActive,
   engineError,
   onLaunch,
@@ -232,8 +247,10 @@ function PresetCard({
   config: [string, string, string, string];
   dwellMs: number;
   cansMode: boolean;
+  voices: number;
   onDwellCommit: (ms: number) => void;
   onSourceChange: (cans: boolean) => void;
+  onVoicesChange: (n: number) => void;
   dwellActive: boolean;
   engineError: boolean;
   onLaunch: (p: PresetData) => void;
@@ -274,6 +291,24 @@ function PresetCard({
               </Text>
             </Pressable>
           </View>
+          {!cansMode ? (
+            <View>
+              <Text style={styles.dwellLabel}>{t('quickstart.voicesLabel')}</Text>
+              <View style={styles.dwellRow}>
+                {[1, 2, 3].map((n) => (
+                  <Pressable
+                    key={n}
+                    onPress={() => onVoicesChange(n)}
+                    style={[styles.dwellChip, voices === n && styles.dwellChipActive]}
+                  >
+                    <Text style={[styles.dwellChipText, voices === n && styles.dwellChipTextActive]}>
+                      {String(n)}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ) : null}
           <View style={styles.amplitudeHeader}>
             <Text style={styles.dwellLabel}>{t('quickstart.dwellLabel')}</Text>
             <Text style={styles.dwellValue}>{t('quickstart.dwellMs', { ms: dwellMs })}</Text>

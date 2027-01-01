@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2027-01-01T23:14:00Z",
+  "updated": "2027-01-01T23:26:00Z",
   "sections": [
     {
       "id": "photo",
@@ -45,8 +45,8 @@
       "en": "Audio",
       "steps": [
         {
-          "ru": "Радиосканер: банка с псевдоголосами + интернет-радио, шаг — ползунок",
-          "en": "Radio scan: canned pseudo-voices + internet radio, slider step",
+          "ru": "Радиосканер: банка с псевдоголосами + интернет-микс с проверкой каналов, шаг — ползунок",
+          "en": "Radio scan: canned pseudo-voices + internet mix with channel checks, slider step",
           "status": "done"
         },
         {
