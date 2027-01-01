@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v20 · 01.01.2027';
+const GUIDE_VERSION = 'v21 · 01.01.2027';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -107,6 +107,9 @@ const GUIDE_RU: GuideSection[] = [
       'Загрузка фото и анализ на вкладке «Фото AI».',
       'Анализ сохраняется вместе с записью: откроешь её позже — результат на месте.',
       'Если камера занята или не запустилась — приложение объяснит это понятным сообщением вместо ошибки.',
+      'Кадры с камеры проверяет настоящая нейросеть детекции лиц: UltraFace RFB-320, 1,2 МБ, работает прямо на телефоне.',
+      'На превью кадра рядом с меткой честно пишется процент уверенности модели.',
+      'Заглушек больше нет: если кадры не сохранились, приложение скажет об этом честно, вместо показа выдуманных данных.',
       'Фоторедактор: фильтры (Обычный, Моно, Сепия, Живой, Холодный, Тёплый, Нуар) и коррекции — яркость, контраст, насыщенность, резкость, шумоподавление.',
       'Картинку можно увеличивать двумя пальцами (пинч) и двигать; двойной тап — увеличение/сброс.',
       'Вкладка «Лица»: автопоиск или ручное выделение рамкой; список лиц прокручивается.',
@@ -227,6 +230,9 @@ const GUIDE_EN: GuideSection[] = [
       'Load photos and analyze them on the Photo AI tab.',
       'Analysis is saved with the recording — open it later and the results are there.',
       'If the camera is busy or fails to start, the app shows a clear message instead of an error.',
+      'Camera frames are checked by a real face detection network: UltraFace RFB-320, 1.2 MB, running on the device.',
+      'Frame previews show the confidence percentage reported by the model.',
+      'No placeholders anymore: if frames were not saved, the app says so honestly instead of showing made-up data.',
       'Photo editor: filters (Normal, Mono, Sepia, Vivid, Cool, Warm, Noir) and adjustments — brightness, contrast, saturation, sharpen, denoise.',
       'Zoom the picture with two fingers (pinch) and pan it; double tap zooms in / resets.',
       'Faces tab: auto-detect or manual frame selection; the faces list scrolls.',

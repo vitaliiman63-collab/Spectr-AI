@@ -16,7 +16,8 @@ try {
 } catch {}
 import { useLanguage } from '@/hooks/useLanguage';
 import { useAlert } from '@/template';
-import { usePhotoAI, generateMockFrames, FrameData, ArtifactType } from '@/hooks/usePhotoAI';
+import { usePhotoAI, FrameData, ArtifactType } from '@/hooks/usePhotoAI';
+import { detectFacesInUri, FaceBox } from '@/services/photoDetect';
 import { addPhotoSet } from '@/services/photoStore';
 
 const ARTIFACT_META: Record<ArtifactType, { color: string; icon: keyof typeof MaterialIcons.glyphMap; labelKey: string }> = {
@@ -106,7 +107,7 @@ export default function PhotoCaptureScreen() {
   const artifactCount = useMemo(() => frames.filter((f) => f.artifact !== 'none').length, [frames]);
   const emptyCount = useMemo(() => frames.filter((f) => f.artifact === 'none').length, [frames]);
 
-  const stopRecording = (auto: boolean = false) => {
+  const stopRecording = async (auto: boolean = false) => {
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
@@ -119,52 +120,47 @@ export default function PhotoCaptureScreen() {
     setProcessing(true);
     const durationSec = Math.max(3, Math.floor((Date.now() - startTimeRef.current) / 1000));
     const frameCount = Math.min(24, Math.max(6, Math.floor(durationSec / 2.5)));
+    const realUris = capturedUrisRef.current.slice(0, frameCount);
+    capturedUrisRef.current = [];
 
-    setTimeout(() => {
-      // Use real captured frames if available, otherwise mock
-      const realUris = capturedUrisRef.current;
-      const newFrames = realUris.length > 0
-        ? realUris.slice(0, frameCount).map((uri, idx) => {
-            const mock = generateMockFrames(1)[0];
-            return { ...mock, id: `real_${idx}_${Date.now()}`, uri, index: idx + 1, artifact: 'none' as ArtifactType, confidence: 0 };
-          })
-        : generateMockFrames(frameCount);
-      capturedUrisRef.current = [];
-      setFrames(newFrames);
-      recordFrameProcessing(newFrames);
-      if (realUris.length > 0) {
-        const d = new Date();
-        const hm = `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
-        addPhotoSet({
-          title: `${t('photo.setDefaultTitle')} · ${hm}`,
-          uris: newFrames.map((f) => f.uri),
-          category: 'edited',
-          artifactCount: 0,
+    if (realUris.length === 0) {
+      setProcessing(false);
+      showAlert(t('photo.captureFailTitle'), t('photo.noRealFramesMsg'));
+      return;
+    }
+
+    const now = Date.now();
+    const newFrames: FrameData[] = [];
+    try {
+      for (let idx = 0; idx < realUris.length; idx++) {
+        let faces: FaceBox[] = [];
+        try {
+          faces = await detectFacesInUri(realUris[idx]);
+        } catch {}
+        newFrames.push({
+          id: `real_${idx}_${now}`,
+          index: idx + 1,
+          uri: realUris[idx],
+          artifact: faces.length > 0 ? 'face' : 'none',
+          confidence: faces.length > 0 ? faces[0].score : 0,
+          timestamp: now + idx * 100,
+          faces,
         });
       }
+      setFrames(newFrames);
+      recordFrameProcessing(newFrames);
+      const d = new Date();
+      const hm = `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+      addPhotoSet({
+        title: `${t('photo.setDefaultTitle')} · ${hm}`,
+        uris: newFrames.map((f) => f.uri),
+        category: 'edited',
+        artifactCount: newFrames.filter((f) => f.artifact !== 'none').length,
+      });
+    } finally {
       setProcessing(false);
-      const empty = newFrames.filter((f) => f.artifact === 'none').length;
-      if (empty > 0 && realUris.length === 0) {
-        showAlert(t('photo.autoCleanTitle'), t('photo.autoCleanMsg', { count: empty }), [
-          { text: t('photo.autoCleanKeepBtn'), style: 'cancel' },
-          {
-            text: t('photo.autoCleanReviewBtn'),
-            onPress: () => {
-              setSelectMode(true);
-              setSelectedIds(new Set(newFrames.filter((f) => f.artifact === 'none').map((f) => f.id)));
-            },
-          },
-          {
-            text: t('photo.autoCleanDeleteAllBtn'),
-            style: 'destructive',
-            onPress: () => {
-              setFrames(newFrames.filter((f) => f.artifact !== 'none'));
-            },
-          },
-        ]);
-      }
-    }, 800);
-  };
+    }
+  }
 
   const startRecording = () => {
     if (cameraSupported && hasCameraPermission && !cameraReady && !cameraError) {

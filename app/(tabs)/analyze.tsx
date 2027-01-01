@@ -50,9 +50,9 @@ export default function PhotoAIScreen() {
         datasetSize: state.datasetCount,
         processedFrames: state.processedFrames,
         artifactsFound: state.artifactsFound,
-        architecture: 'demo-heuristic (no neural model)',
-        classes: ['face', 'digit', 'letter'],
-        modelSize: '0 MB',
+        architecture: 'ultraface-rfb-320 (onnx)',
+        classes: ['face'],
+        modelSize: '1.2 MB',
       };
       const json = JSON.stringify(modelData, null, 2);
       const fileUri = `${FileSystem.documentDirectory}spectrai_photo_ai_${Date.now()}.json`;
