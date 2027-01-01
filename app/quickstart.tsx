@@ -53,7 +53,7 @@ export default function QuickStartScreen() {
 
   const radioSignal = (cans: boolean) => (cans ? 'radio_cans' as const : 'radio_net' as const);
 
-  const presetConfig = (id: PresetData['id'], dwell: number) => {
+  const presetConfig = (id: PresetData['id'], cans: boolean) => {
     switch (id) {
       case 'ghost_hunt':
         return [t('quickstart.cfgGhostGenerator'), t('quickstart.cfgGhostAmplitude'), t('quickstart.cfgGhostFilters'), t('quickstart.cfgGhostAi')];
@@ -205,7 +205,7 @@ export default function QuickStartScreen() {
             title={getPresetTitle(preset.id)}
             description={getPresetDesc(preset.id)}
             noiseType={getPresetNoise(preset.id)}
-            config={presetConfig(preset.id, dwellMs)}
+            config={presetConfig(preset.id, cansMode)}
             dwellMs={dwellMs}
             cansMode={cansMode}
             voices={voices}
