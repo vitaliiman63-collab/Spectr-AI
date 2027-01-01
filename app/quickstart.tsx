@@ -9,7 +9,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 import { useRecordingSessions } from '@/hooks/useRecordingSessions';
 import { useAudioRecorder } from '@/hooks/useAudioRecorder';
 import { engineStart, engineStop } from '@/services/signalEngine';
-import { DragSlider } from '@/components/common/DragSlider';
+import Slider from '@react-native-community/slider';
 
 const DWELL_MIN_MS = 100;
 const DWELL_MAX_MS = 500;
@@ -311,7 +311,7 @@ function PresetCard({
             <View>
               <Text style={styles.dwellLabel}>{t('quickstart.voicesLabel')}</Text>
               <View style={styles.dwellRow}>
-                {[1, 2, 3].map((n) => (
+                {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
                   <Pressable
                     key={n}
                     onPress={() => onVoicesChange(n)}
@@ -329,13 +329,17 @@ function PresetCard({
             <Text style={styles.dwellLabel}>{t('quickstart.dwellLabel')}</Text>
             <Text style={styles.dwellValue}>{t('quickstart.dwellMs', { ms: dwellMs })}</Text>
           </View>
-          <DragSlider
+          <Slider
+            style={styles.dwellSlider}
             value={dwellMs}
-            min={DWELL_MIN_MS}
-            max={DWELL_MAX_MS}
-            onChange={(v) => { if (Number.isFinite(v)) setDwellMs(v); }}
-            onCommit={(v) => onDwellCommit(v)}
-            color="#58A6FF"
+            minimumValue={DWELL_MIN_MS}
+            maximumValue={DWELL_MAX_MS}
+            step={10}
+            minimumTrackTintColor="#58A6FF"
+            maximumTrackTintColor="#3A4A5A"
+            thumbTintColor="#58A6FF"
+            onValueChange={(v: number) => { if (Number.isFinite(v)) setDwellMs(v); }}
+            onSlidingComplete={(v: number) => { if (Number.isFinite(v)) onDwellCommit(v); }}
           />
           {dwellActive ? (
             <Text style={styles.dwellHint}>{t('quickstart.dwellLiveHint')}</Text>
@@ -384,6 +388,7 @@ function ConfigRow({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+  dwellSlider: { width: '100%', height: 40 },
   container: { flex: 1, backgroundColor: colors.background },
   header: {
     flexDirection: 'row', alignItems: 'center',

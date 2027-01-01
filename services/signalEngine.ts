@@ -30,14 +30,14 @@ export const NET_SOURCES: NetStation[] = [
   { url: 'https://wdr-1live-live.icecastssl.wdr.de/wdr/1live/live/mp3/128/stream.mp3', speech: false }, // 1LIVE (DE)
   { url: 'https://wdr-wdr2-rheinland.icecastssl.wdr.de/wdr/wdr2/rheinland/mp3/128/stream.mp3', speech: false }, // WDR 2 (DE)
   { url: 'https://an.cdn.eurozet.pl/ant-web.mp3', speech: false },                     // Antyradio (PL)
-  { url: 'https://radiorecord.hostingradio.ru/rr_main96.aacp', speech: false },        // Радио Рекорд (RU)
   { url: 'https://streams.kqed.org/kqedradio.mp3', speech: true },                     // KQED News (US)
   { url: 'https://stream.wbez.org/wbez128.mp3', speech: true },                        // WBEZ Chicago (US)
   { url: 'https://fm939.wnyc.org/wnycfm', speech: true },                              // WNYC (US)
   { url: 'https://media-ssl.musicradio.com/LBCLondonMP3', speech: true },              // LBC London (UK)
-  { url: 'https://stream.srg-ssr.ch/m/rsp/mp3_128', speech: false },                   // Radio Swiss Pop (CH)
-  { url: 'https://stream.radioparadise.com/mp3-128', speech: false },                  // Radio Paradise (US)
-  { url: 'https://usa9.fastcast4u.com/proxy/jamz?mp=/1', speech: false },              // Smooth Jazz (US)
+  { url: 'https://orf-live.ors-shoutcast.at/oe1-q2a', speech: true },                  // Ö1 Wien (AT)
+  { url: 'https://wdr-wdr5-live.icecastssl.wdr.de/wdr/wdr5/live/mp3/128/stream.mp3', speech: true }, // WDR 5 (DE)
+  { url: 'https://npr-ice.streamguys1.com/live.mp3', speech: true },                   // NPR (US)
+  { url: 'https://www.radioeins.de/livemp3', speech: true },                           // radioeins rbb (DE)
 ];
 
 export interface EngineOptions {
@@ -154,7 +154,7 @@ async function doEngineStart(type: EngineSignal, opts: EngineOptions = {}): Prom
   if (type === 'radio_net') {
     const dwell = Math.round(opts.dwellMs ?? 200);
     netVolumeRef = clamp01(opts.volume ?? 0.49);
-    const slots = Math.max(1, Math.min(3, Math.round(opts.stations ?? 2)));
+    const slots = Math.max(1, Math.min(8, Math.round(opts.stations ?? 2)));
     netSlotsRef = [];
     for (let i = 0; i < slots; i++) {
       const used = new Set(netSlotsRef.map((x) => x.url));
