@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v29 · 01.01.2027';
+const GUIDE_VERSION = 'v30 · 02.01.2027';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -46,7 +46,7 @@ const GUIDE_RU: GuideSection[] = [
     title: 'БЫСТРЫЙ СТАРТЕР (4 профиля)',
     items: [
       '«Охота на призраки» — сессия с фильтрами под слабые сигналы.',
-      '«Радио-сканер» — сессия для работы с эфиром.',
+      '«Радио-сканер» — сессия для работы с эфиром: 22 живые интернет-станции (12 речевых, включая русскую) и «банка» офлайн, микс из 1–3 каналов одновременно.',
       '«Научный» — контролируемая среда (розовый шум) для калиброванных замеров.',
       '«Очистка голоса» — запись речи с последующей AI-обработкой.',
       '«Запустить сессию» включает запись микрофона с выбранным профилем. Кнопка на время старта показывает «Запускаем…» и блокируется — одно нажатие достаточно, повторные не нужны.',
@@ -171,7 +171,7 @@ const GUIDE_EN: GuideSection[] = [
     title: 'QUICK STARTER (4 presets)',
     items: [
       'Ghost Hunt — a session tuned for weak signals.',
-      'Radio Scan — a session for radio-ether work.',
+      'Radio Scan — a session for radio-ether work: 22 live internet stations (12 speech, including Russian) plus offline mode, a mix of 1–3 channels at once.',
       'Scientific — controlled environment (pink noise) for calibrated measurements.',
       'Voice Clean — speech recording with AI processing afterwards.',
       'Launch Session starts microphone recording with the chosen profile. While the start is in progress the button shows Starting… and is blocked — one tap is enough, extra taps are not needed.',

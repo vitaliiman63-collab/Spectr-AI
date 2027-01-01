@@ -146,8 +146,10 @@ async function startCore(format: RecordFormat = 'm4a', maxDurationSec?: number):
     patchEngine({ error: 'web-unsupported', isRecording: false, startedAt: null, level: 0 });
     return false;
   }
+  diagLog('rec', 'start:perm-check');
   if (engineState.permission !== 'granted') {
     const granted = await requestPermissionCore();
+    diagLog('rec', `start:perm-${granted ? 'ok' : 'denied'}`);
     if (!granted) {
       diagLog('rec', 'start:permission-denied', 'error');
       patchEngine({ error: 'permission' });
@@ -157,7 +159,9 @@ async function startCore(format: RecordFormat = 'm4a', maxDurationSec?: number):
   // --- Нативный PCM-путь (wav): реальные отсчёты для волны и очистки звука ---
   if (format === 'wav' && Platform.OS === 'android') {
     try {
+      diagLog('rec', 'start:pcm-begin');
       const ok = SpectraiPcm.start(44100);
+      diagLog('rec', `start:pcm-native:${ok ? 'ok' : 'fail'}`);
       if (!ok) {
         diagLog('rec', 'start-failed:pcm-init', 'error');
         patchEngine({ error: 'start-failed', isRecording: false, startedAt: null, level: 0 });

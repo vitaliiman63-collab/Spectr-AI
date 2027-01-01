@@ -163,8 +163,13 @@ export default function QuickStartScreen() {
       engineOk = await engineStart(signal, { dwellMs: dwellRef.current, stations: voicesRef.current });
       if (!engineOk) setEngineError(true);
     }
-    // Реальный старт записи с микрофона: без этого «сессия» была только табличкой
-    const started = await mic.start('wav', 30);
+    // Реальный старт записи с микрофона: без этого «сессия» была только табличкой.
+    // 15 с на ответ: если запуск записи не ответил (например, завис запрос
+    // разрешений), честно снимаем «Запускаем…» и просим попробовать ещё раз.
+    const started = await Promise.race([
+      mic.start('wav', 30),
+      new Promise<false>((resolve) => { setTimeout(() => resolve(false), 15000); }),
+    ]);
     if (!started) {
       if (signal) engineStop();
       setEngineError(false);

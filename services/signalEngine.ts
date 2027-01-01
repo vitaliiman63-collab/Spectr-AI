@@ -30,6 +30,14 @@ export const NET_SOURCES: NetStation[] = [
   { url: 'https://wdr-1live-live.icecastssl.wdr.de/wdr/1live/live/mp3/128/stream.mp3', speech: false }, // 1LIVE (DE)
   { url: 'https://wdr-wdr2-rheinland.icecastssl.wdr.de/wdr/wdr2/rheinland/mp3/128/stream.mp3', speech: false }, // WDR 2 (DE)
   { url: 'https://an.cdn.eurozet.pl/ant-web.mp3', speech: false },                     // Antyradio (PL)
+  { url: 'https://radiorecord.hostingradio.ru/rr_main96.aacp', speech: false },        // Радио Рекорд (RU)
+  { url: 'https://streams.kqed.org/kqedradio.mp3', speech: true },                     // KQED News (US)
+  { url: 'https://stream.wbez.org/wbez128.mp3', speech: true },                        // WBEZ Chicago (US)
+  { url: 'https://fm939.wnyc.org/wnycfm', speech: true },                              // WNYC (US)
+  { url: 'https://media-ssl.musicradio.com/LBCLondonMP3', speech: true },              // LBC London (UK)
+  { url: 'https://stream.srg-ssr.ch/m/rsp/mp3_128', speech: false },                   // Radio Swiss Pop (CH)
+  { url: 'https://stream.radioparadise.com/mp3-128', speech: false },                  // Radio Paradise (US)
+  { url: 'https://usa9.fastcast4u.com/proxy/jamz?mp=/1', speech: false },              // Smooth Jazz (US)
 ];
 
 export interface EngineOptions {
