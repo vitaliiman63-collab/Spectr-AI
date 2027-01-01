@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "updated": "2027-01-01T22:35:00Z",
+  "sections": [
+    {
+      "id": "photo",
+      "ru": "Фото AI",
+      "en": "Photo AI",
+      "steps": [
+        {
+          "ru": "Модели подобраны и скачаны",
+          "en": "Models picked and downloaded",
+          "status": "done"
+        },
+        {
+          "ru": "Детекция лиц — UltraFace RFB-320",
+          "en": "Face detection — UltraFace RFB-320",
+          "status": "current"
+        },
+        {
+          "ru": "Кнопка «Осветлить» (SCI)",
+          "en": "Brighten button (SCI)",
+          "status": "queued"
+        },
+        {
+          "ru": "Убрать шум с фото (SCUNet)",
+          "en": "Photo denoise (SCUNet)",
+          "status": "queued"
+        },
+        {
+          "ru": "Финальная сборка с моделями",
+          "en": "Final build with models",
+          "status": "queued"
+        },
+        {
+          "ru": "Повышение чёткости (обсудим размер)",
+          "en": "Sharpness boost (size to discuss)",
+          "status": "queued"
+        }
+      ]
+    },
+    {
+      "id": "audio",
+      "ru": "Аудио",
+      "en": "Audio",
+      "steps": [
+        {
+          "ru": "Тест «Нейро»-очистки звука",
+          "en": "Test the AI audio cleanup",
+          "status": "current"
+        },
+        {
+          "ru": "Честный питч (сдвиг тона)",
+          "en": "Real pitch shift",
+          "status": "queued"
+        },
+        {
+          "ru": "Честный 5-полосный EQ",
+          "en": "Real 5-band equalizer",
+          "status": "queued"
+        },
+        {
+          "ru": "Реверб и компрессор",
+          "en": "Reverb and compressor",
+          "status": "queued"
+        },
+        {
+          "ru": "Обрезка тишины",
+          "en": "Silence trimming",
+          "status": "queued"
+        },
+        {
+          "ru": "Подключить частоту к записи",
+          "en": "Wire sample rate into recording",
+          "status": "queued"
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "ru": "Общее",
+      "en": "General",
+      "steps": [
+        {
+          "ru": "Честная волна и спектр",
+          "en": "Honest waveform and spectrum",
+          "status": "done"
+        },
+        {
+          "ru": "Блок «AI движок фото» честный",
+          "en": "Honest photo engine info",
+          "status": "done"
+        },
+        {
+          "ru": "План проекта в Настройках",
+          "en": "Project plan in Settings",
+          "status": "current"
+        },
+        {
+          "ru": "Чистка старых сборок",
+          "en": "Clean up old builds",
+          "status": "queued"
+        }
+      ]
+    }
+  ]
+}

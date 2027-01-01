@@ -11,6 +11,7 @@ import { SUPPORTED_LANGUAGES, Language } from '@/services/i18n';
 import { getDiagLines, clearDiagLog } from '@/services/diagnostics';
 import * as Clipboard from 'expo-clipboard';
 import { usePhotoAI } from '@/hooks/usePhotoAI';
+import ProjectPlan from '@/components/common/ProjectPlan';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { useEffect as useEffectRN, useState as useStateRN, useRef } from 'react';
@@ -678,6 +679,9 @@ export default function SettingsScreen() {
             <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
           </Pressable>
         </View>
+
+        {/* Project Plan */}
+        <ProjectPlan />
 
         {/* Export */}
         <View style={styles.section}>
