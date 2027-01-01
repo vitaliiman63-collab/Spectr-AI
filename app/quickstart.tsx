@@ -82,6 +82,7 @@ export default function QuickStartScreen() {
 
   // Смена шага на ходу: применяем при отпускании ползунка — сигнал перезапускается
   const handleDwellCommit = (ms: number) => {
+    if (!Number.isFinite(ms)) return; // защита от NaN с ползунка
     const value = Math.max(DWELL_MIN_MS, Math.min(DWELL_MAX_MS, ms));
     setDwellMs(value);
     if (rec.isRecording && activePresetRef.current === 'radio_scan') {
@@ -317,7 +318,7 @@ function PresetCard({
             value={dwellMs}
             min={DWELL_MIN_MS}
             max={DWELL_MAX_MS}
-            onChange={(v) => setDwellMs(v)}
+            onChange={(v) => { if (Number.isFinite(v)) setDwellMs(v); }}
             onCommit={(v) => onDwellCommit(v)}
             color="#58A6FF"
           />

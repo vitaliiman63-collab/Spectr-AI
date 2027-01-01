@@ -3,6 +3,7 @@
 // когда запись останавливают на любом экране (Студия, монитор главного).
 import { Platform } from 'react-native';
 import { createAudioPlayer } from 'expo-audio';
+import { diagLog } from './diagnostics';
 import { ensureGenWav, ensureRadioCansWav, GEN_SAMPLE_RATE } from './genWav';
 
 export type EngineSignal = 'white' | 'pink' | 'sweep' | 'tone' | 'radio_cans' | 'radio_net';
@@ -123,6 +124,7 @@ function startNetTimer(dwellMs: number) {
 
 export async function engineStart(type: EngineSignal, opts: EngineOptions = {}): Promise<boolean> {
   engineStop();
+  diagLog('engine', `start:${type} dwell:${opts.dwellMs ?? '-'} slots:${opts.stations ?? '-'}`);
   if (Platform.OS === 'web') return false; // в веб-превью синтеза нет — честный отказ
   if (type === 'radio_net') {
     const dwell = Math.round(opts.dwellMs ?? 200);
@@ -136,7 +138,10 @@ export async function engineStart(type: EngineSignal, opts: EngineOptions = {}):
       const p = spawnNetPlayer(cand);
       if (p) netSlotsRef.push({ p, url: cand.url });
     }
-    if (!netSlotsRef.length) return false; // ни один канал не поднялся — честный отказ
+    if (!netSlotsRef.length) {
+      diagLog('engine', 'fail:net-no-live-channel', 'error');
+      return false; // ни один канал не поднялся — честный отказ
+    }
     activeKeyRef = 'radio_net';
     startNetTimer(dwell);
     return true;
@@ -162,8 +167,11 @@ export async function engineStart(type: EngineSignal, opts: EngineOptions = {}):
     playerRef = player;
     activeKeyRef = key;
     player.play();
+    diagLog('engine', `ok:${key}`);
     return true;
-  } catch {
+  } catch (e) {
+    const reason = e instanceof Error ? e.message.slice(0, 80) : 'unknown';
+    diagLog('engine', `fail:${type} ${reason}`, 'error');
     playerRef = null;
     activeKeyRef = null;
     return false;
@@ -177,6 +185,7 @@ export function engineSetVolume(volume: number): void {
 }
 
 export function engineStop(): void {
+  if (playerRef || netSlotsRef.length || netTimerRef) diagLog('engine', 'stop');
   if (netTimerRef) {
     clearInterval(netTimerRef);
     netTimerRef = null;

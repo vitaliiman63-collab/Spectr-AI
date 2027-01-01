@@ -36,9 +36,14 @@ export function DragSlider({ value, min = 0, max = 100, color = colors.accentPri
   };
 
   const updateFromPageX = (pageX: number) => {
+    // Защита от NaN: на новой архитектуре pageX изредка приходит неопределённым,
+    // а width в процентах «NaN%» роняет нативный рендер на Android (краш в release).
+    if (typeof pageX !== 'number' || !Number.isFinite(pageX)) return;
     if (widthRef.current <= 0) return;
     const pct = Math.max(0, Math.min(1, (pageX - viewXRef.current) / widthRef.current));
-    onChangeRef.current(Math.round(clamp(min + pct * (max - min))));
+    const val = Math.round(clamp(min + pct * (max - min)));
+    if (!Number.isFinite(val)) return;
+    onChangeRef.current(val);
   };
 
   const responder = useRef(
@@ -53,6 +58,7 @@ export function DragSlider({ value, min = 0, max = 100, color = colors.accentPri
         diagLog('ui', `slider:grant x:${Math.round(pageX)} w:${Math.round(widthRef.current)}`);
         // viewX берём только из measureInWindow/onLayout: locationX на Android
         // бывает неверным (урок про locationX) и давал прыжок при первом касании.
+        calibrate();
         updateFromPageX(pageX);
       },
       onPanResponderMove: (e) => {
@@ -69,7 +75,8 @@ export function DragSlider({ value, min = 0, max = 100, color = colors.accentPri
     })
   ).current;
 
-  const pos = ((value - min) / (max - min)) * 100;
+  const rawPos = ((value - min) / (max - min)) * 100;
+  const pos = Number.isFinite(rawPos) ? Math.max(0, Math.min(100, rawPos)) : 0;
   const centerAt50 = min < 0;
 
   return (
