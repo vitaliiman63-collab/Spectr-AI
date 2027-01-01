@@ -366,8 +366,8 @@ export default function SettingsScreen() {
                   <View style={styles.toggleInfo}>
                     <MaterialIcons name="dns" size={18} color={colors.accentPrimary} />
                     <View style={styles.toggleTexts}>
-                      <Text style={styles.toggleLabel}>Настройки сервера</Text>
-                      <Text style={styles.toggleDescription}>IP, порт, проверка соединения</Text>
+                      <Text style={styles.toggleLabel}>{t('settings.serverSettings')}</Text>
+                      <Text style={styles.toggleDescription}>{t('settings.serverSettingsDesc')}</Text>
                     </View>
                   </View>
                   <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
@@ -508,18 +508,18 @@ export default function SettingsScreen() {
             <View style={styles.modelInfoBlock}>
               <View style={styles.miRow}>
                 <MaterialIcons name="memory" size={12} color={colors.textMuted} />
-                <Text style={styles.miLabel}>Модель:</Text>
-                <Text style={styles.miValue}>GTCRN (нейро-очистка)</Text>
+                <Text style={styles.miLabel}>{t('settings.miModel')}</Text>
+                <Text style={styles.miValue}>{t('aiAudio.modelName')}</Text>
               </View>
               <View style={styles.miRow}>
                 <MaterialIcons name="architecture" size={12} color={colors.textMuted} />
-                <Text style={styles.miLabel}>Арх:</Text>
-                <Text style={styles.miValue}>GTCRN · 523 КБ · ONNX</Text>
+                <Text style={styles.miLabel}>{t('settings.miArch')}</Text>
+                <Text style={styles.miValue}>{t('aiAudio.archValue')}</Text>
               </View>
               <View style={styles.miRow}>
                 <MaterialIcons name="speed" size={12} color={colors.textMuted} />
-                <Text style={styles.miLabel}>Задержка:</Text>
-                <Text style={styles.miValue}>{'локально, в реальном времени'}</Text>
+                <Text style={styles.miLabel}>{t('settings.miLatency')}</Text>
+                <Text style={styles.miValue}>{t('aiAudio.latencyValue')}</Text>
               </View>
             </View>
           </View>
@@ -538,32 +538,32 @@ export default function SettingsScreen() {
             <View style={styles.modelInfoBlock}>
               <View style={styles.miRow}>
                 <MaterialIcons name="memory" size={12} color={colors.textMuted} />
-                <Text style={styles.miLabel}>Модель:</Text>
+                <Text style={styles.miLabel}>{t('settings.miModel')}</Text>
                 <Text style={styles.miValue}>{t('aiPhoto.modelName')}</Text>
               </View>
               <View style={styles.miRow}>
                 <MaterialIcons name="architecture" size={12} color={colors.textMuted} />
-                <Text style={styles.miLabel}>Арх:</Text>
+                <Text style={styles.miLabel}>{t('settings.miArch')}</Text>
                 <Text style={styles.miValue}>{t('aiPhoto.architecture')}</Text>
               </View>
               <View style={styles.miRow}>
                 <MaterialIcons name="crop" size={12} color={colors.textMuted} />
-                <Text style={styles.miLabel}>Вход:</Text>
+                <Text style={styles.miLabel}>{t('settings.miInput')}</Text>
                 <Text style={styles.miValue}>{t('aiPhoto.inputSize')}</Text>
               </View>
               <View style={styles.miRow}>
                 <MaterialIcons name="label" size={12} color={colors.textMuted} />
-                <Text style={styles.miLabel}>Классы:</Text>
+                <Text style={styles.miLabel}>{t('settings.miClasses')}</Text>
                 <Text style={styles.miValue}>{t('aiPhoto.classes')}</Text>
               </View>
               <View style={styles.miRow}>
                 <MaterialIcons name="speed" size={12} color={colors.textMuted} />
-                <Text style={styles.miLabel}>Задержка:</Text>
+                <Text style={styles.miLabel}>{t('settings.miLatency')}</Text>
                 <Text style={styles.miValue}>{t('aiPhoto.latency')}</Text>
               </View>
               <View style={styles.miRow}>
                 <MaterialIcons name="save" size={12} color={colors.textMuted} />
-                <Text style={styles.miLabel}>Размер:</Text>
+                <Text style={styles.miLabel}>{t('settings.miSize')}</Text>
                 <Text style={styles.miValue}>{t('aiPhoto.modelSize')}</Text>
               </View>
             </View>
@@ -632,7 +632,7 @@ export default function SettingsScreen() {
 
         {/* AI Training Guide */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>ОБУЧЕНИЕ AI</Text>
+          <Text style={styles.sectionTitle}>{t('settings.trainingSection')}</Text>
           <Pressable
             style={({ pressed }) => [styles.guideCard, pressed && styles.rowPressed]}
             onPress={() => router.push('/ai-training-guide')}

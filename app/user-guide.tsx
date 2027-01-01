@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v23 · 01.01.2027';
+const GUIDE_VERSION = 'v24 · 01.01.2027';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -121,7 +121,7 @@ const GUIDE_RU: GuideSection[] = [
     color: '#8B949E',
     title: 'НАСТРОЙКИ',
     items: [
-      'Язык: русский / английский.',
+      'Язык: русский / английский. При переключении переводится весь экран, включая подписи блоков AI (Модель, Арх, Задержка и так далее).',
       'Формат экспорта: WAV (без потерь) или MP3 (компактный).',
       '«Сервер» — подключение к серверу на домашнем ПК (обмен моделями и обработка на компьютере).',
       '«Полный тест» в настройках сервера проверяет связь одним экраном: статус и время ответа.',
@@ -245,7 +245,7 @@ const GUIDE_EN: GuideSection[] = [
     color: '#8B949E',
     title: 'SETTINGS',
     items: [
-      'Language: Russian / English.',
+      'Language: Russian / English. Switching translates the whole screen, including AI block labels (Model, Arch, Latency and so on).',
       'Export format: WAV (lossless) or MP3 (compact).',
       'Server — connect to the server on your home PC (model exchange and PC-side processing).',
       'Full Test in server settings checks the connection on one screen: status and response time.',
