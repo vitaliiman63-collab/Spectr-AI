@@ -9,7 +9,7 @@ import { useServerOptional } from '@/contexts/ServerContext';
 import { colors, spacing, borderRadius } from '@/constants/theme';
 import { WaveformTimeline } from '@/components/editor/WaveformTimeline';
 import { getWaveLevels, saveWaveLevels } from '@/hooks/useAudioRecorder';
-import { applyGainWav, normalizeWav, reverseWav, fadeInOutWav, changeSpeedWav, analyzeWavSpectrum, analyzeWavPeaks, ensureWavUri } from '@/services/audio-tools';
+import { applyGainWav, normalizeWav, reverseWav, fadeInOutWav, changeSpeedWav, analyzeWavPeaks, ensureWavUri } from '@/services/audio-tools';
 import { enhanceWavUri } from '@/services/audio-enhance';
 import { diagLog } from '@/services/diagnostics';
 import { AICleanPanel } from '@/components/editor/AICleanPanel';
@@ -124,9 +124,11 @@ export default function EditorScreen() {
 
   // Реальные уровни записи (из движка) для волны таймлайна вместо демо-данных.
   const [realWaveData, setRealWaveData] = useState<number[] | null>(null);
-  const [spectrumData, setSpectrumData] = useState<number[][] | null>(null);
-  const [peaksData, setPeaksData] = useState<{ peaks: number[]; pps: number } | null>(null);
+    const [peaksData, setPeaksData] = useState<{ peaks: number[]; pps: number } | null>(null);
   const [shutterSide, setShutterSide] = useState<'right' | 'left'>('right');
+  // Шторка из нижней панели: сигнал тогла и текущее состояние (для иконки кнопки).
+  const [shutterSignal, setShutterSignal] = useState(0);
+  const [shutterOpen, setShutterOpen] = useState(false);
   useEffect(() => {
     let cancelled = false;
     if (!activeAudioUri) {
@@ -138,33 +140,6 @@ export default function EditorScreen() {
         setRealWaveData(levels);
       }
     });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeAudioUri]);
-  // Честная спектрограмма из PCM: WAV напрямую, m4a/AAC — через нативный декодер.
-  useEffect(() => {
-    let cancelled = false;
-    if (!activeAudioUri) {
-      setSpectrumData(null);
-      return;
-    }
-    const run = async () => {
-      try {
-        const wavUri = await ensureWavUri(activeAudioUri);
-        const res = await analyzeWavSpectrum(wavUri, 72);
-        if (!cancelled) setSpectrumData(res.data);
-        if (!cancelled) {
-          let mx = 0;
-          for (const col of res.data) for (const v of col) if (v > mx) mx = v;
-          diagLog('fx', `spec:done cols:${res.data.length} max:${mx.toFixed(2)}`);
-        }
-      } catch (e) {
-        if (!cancelled) setSpectrumData(null);
-        diagLog('fx', `spectrumFail:${e instanceof Error ? e.message.slice(0, 60) : 'unknown'}`);
-      }
-    };
-    void run();
     return () => {
       cancelled = true;
     };
@@ -283,8 +258,6 @@ export default function EditorScreen() {
     regionEffectChains,
     presets,
     chainPresets,
-    freqZoomRange,
-    setFreqZoomRange,
     noiseSample,
     grabNoiseSample,
     seekToTime,
@@ -1240,9 +1213,6 @@ export default function EditorScreen() {
           onPlayheadTimeUpdate={setPlayheadTime}
           onTapSeek={handleTapSeek}
           manualPlayheadTime={playheadTime}
-          freqZoomRange={freqZoomRange}
-          onFreqZoomChange={setFreqZoomRange}
-          spectrumData={spectrumData ?? undefined}
           peaksData={peaksData ?? undefined}
         />
 
@@ -1325,47 +1295,13 @@ export default function EditorScreen() {
               </View>
             </View>
           ) : null}
-
-
-          <View style={styles.playbackSection}>
-            <View style={styles.transportGroup}>
-              <Pressable style={styles.transportBtn} onPress={handleJumpStart} hitSlop={8} accessibilityLabel={t('editor.jumpStart')}>
-                <MaterialIcons name="skip-previous" size={24} color={colors.textPrimary} />
-              </Pressable>
-              <Pressable
-                style={[
-                  styles.mainPlayBtn,
-                  isPlaying && styles.mainPlayBtnActive,
-                  isLooping && isPlaying && styles.mainPlayBtnLoop,
-                ]}
-                onPress={handleTogglePlay}
-                hitSlop={6}
-              >
-                <MaterialIcons
-                  name={isPlaying ? 'pause' : isLooping ? 'loop' : 'play-arrow'}
-                  size={26}
-                  color={colors.background}
-                />
-              </Pressable>
-              <Pressable style={styles.stopBtnWp} onPress={() => { setIsPlaying(false); setPlayheadTime(null); if (audioPlayer.isLoaded) { audioPlayer.pause(); } }} hitSlop={8}>
-                <View style={styles.stopSquare} />
-              </Pressable>
-              <Pressable style={styles.transportBtn} onPress={() => handleNudge(-5)} hitSlop={8} accessibilityLabel={t('editor.rew5')}>
-                <MaterialIcons name="fast-rewind" size={22} color={colors.textPrimary} />
-              </Pressable>
-              <Pressable style={styles.transportBtn} onPress={() => handleNudge(5)} hitSlop={8} accessibilityLabel={t('editor.ff5')}>
-                <MaterialIcons name="fast-forward" size={22} color={colors.textPrimary} />
-              </Pressable>
-            </View>
-            <View style={styles.timeDisplay}>
-              <Text style={styles.timeDisplayText}>{formatTransportTime(playheadTime ?? 0)}</Text>
-            </View>
-          </View>
         </View>
       </ScrollView>
 
       <EffectsShutter
         onApplyEffect={handleApplyEffect}
+        openSignal={shutterSignal}
+        onOpenChange={setShutterOpen}
         onOpenAI={() => {
           diagLog('fx', 'editor:aiModal:open:shutter');
           setAiModalVisible(true);
@@ -1393,34 +1329,81 @@ export default function EditorScreen() {
       />
 
       <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 8 }]}>
-        <View style={styles.bottomLeft}>
-          <Pressable
-            style={styles.bottomUndoBtn}
-            onPress={handleUndo}
-            disabled={undoStack.length === 0}
-            hitSlop={8}
-            accessibilityLabel={t('editor.undoBtn')}
-          >
-            <MaterialIcons name="undo" size={18} color={undoStack.length > 0 ? colors.textPrimary : colors.textMuted} />
-          </Pressable>
-          <Pressable
-            style={styles.bottomUndoBtn}
-            onPress={handleRedo}
-            disabled={redoStack.length === 0}
-            hitSlop={8}
-            accessibilityLabel={t('editor.redoBtn')}
-          >
-            <MaterialIcons name="redo" size={18} color={redoStack.length > 0 ? colors.textPrimary : colors.textMuted} />
-          </Pressable>
-          <View style={styles.historyBadge}>
-            <MaterialIcons name="history" size={14} color={colors.textSecondary} />
-            <Text style={styles.historyText}>{t('editor.edits', { count: undoStack.length })}</Text>
+        {/* Транспорт и счётчик — жёстко вниз, всегда на экране */}
+        <View style={[styles.bottomTransportRow, shutterSide === 'left' && styles.bottomRowLefty]}>
+          <View style={styles.transportGroup}>
+            <Pressable style={styles.transportBtn} onPress={handleJumpStart} hitSlop={8} accessibilityLabel={t('editor.jumpStart')}>
+              <MaterialIcons name="skip-previous" size={22} color={colors.textPrimary} />
+            </Pressable>
+            <Pressable
+              style={[
+                styles.mainPlayBtn,
+                isPlaying && styles.mainPlayBtnActive,
+                isLooping && isPlaying && styles.mainPlayBtnLoop,
+              ]}
+              onPress={handleTogglePlay}
+              hitSlop={6}
+            >
+              <MaterialIcons
+                name={isPlaying ? 'pause' : isLooping ? 'loop' : 'play-arrow'}
+                size={24}
+                color={colors.background}
+              />
+            </Pressable>
+            <Pressable style={styles.stopBtnWp} onPress={() => { setIsPlaying(false); setPlayheadTime(null); if (audioPlayer.isLoaded) { audioPlayer.pause(); } }} hitSlop={8}>
+              <View style={styles.stopSquare} />
+            </Pressable>
+            <Pressable style={styles.transportBtn} onPress={() => handleNudge(-5)} hitSlop={8} accessibilityLabel={t('editor.rew5')}>
+              <MaterialIcons name="fast-rewind" size={20} color={colors.textPrimary} />
+            </Pressable>
+            <Pressable style={styles.transportBtn} onPress={() => handleNudge(5)} hitSlop={8} accessibilityLabel={t('editor.ff5')}>
+              <MaterialIcons name="fast-forward" size={20} color={colors.textPrimary} />
+            </Pressable>
+          </View>
+          <View style={[styles.timeDisplay, shutterSide === 'left' ? styles.timeDisplayLeft : styles.timeDisplayRight]}>
+            <Text style={styles.timeDisplayText}>{formatTransportTime(playheadTime ?? 0)}</Text>
           </View>
         </View>
-        <Pressable style={({ pressed }) => [styles.bottomExportBtn, pressed && { opacity: 0.8 }]} onPress={handleExport}>
-          <MaterialIcons name="file-download" size={18} color={colors.background} />
-          <Text style={styles.bottomExportText}>{t('editor.export')}</Text>
-        </Pressable>
+        {/* Отмена/Повтор по центру; шторка — на месте бывшей кнопки экспорта */}
+        <View style={[styles.bottomRow, shutterSide === 'left' && styles.bottomRowLefty]}>
+          <View style={styles.bottomSpacer} />
+          <View style={styles.bottomLeft}>
+            <Pressable
+              style={styles.bottomUndoBtn}
+              onPress={handleUndo}
+              disabled={undoStack.length === 0}
+              hitSlop={8}
+              accessibilityLabel={t('editor.undoBtn')}
+            >
+              <MaterialIcons name="undo" size={18} color={undoStack.length > 0 ? colors.textPrimary : colors.textMuted} />
+            </Pressable>
+            <Pressable
+              style={styles.bottomUndoBtn}
+              onPress={handleRedo}
+              disabled={redoStack.length === 0}
+              hitSlop={8}
+              accessibilityLabel={t('editor.redoBtn')}
+            >
+              <MaterialIcons name="redo" size={18} color={redoStack.length > 0 ? colors.textPrimary : colors.textMuted} />
+            </Pressable>
+            <View style={styles.historyBadge}>
+              <MaterialIcons name="history" size={14} color={colors.textSecondary} />
+              <Text style={styles.historyText}>{t('editor.edits', { count: undoStack.length })}</Text>
+            </View>
+          </View>
+          <View style={styles.bottomSpacerEnd}>
+            <Pressable
+              style={styles.bottomShutterBtn}
+              onPress={() => {
+                diagLog('fx', 'editor:shutter:bar');
+                setShutterSignal((v) => v + 1);
+              }}
+              accessibilityLabel={shutterOpen ? t('common.close') : t('effects.title')}
+            >
+              <MaterialIcons name={shutterOpen ? 'close' : 'menu-open'} size={18} color={colors.accentPrimary} />
+            </Pressable>
+          </View>
+        </View>
       </View>
 
       {aiModalVisible && (
@@ -1786,18 +1769,6 @@ const styles = StyleSheet.create({
     borderColor: colors.surfaceBorder,
   },
   smartBtnSecondaryText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
-  playbackSection: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    backgroundColor: colors.surfaceElevated,
-    borderRadius: borderRadius.md,
-    borderWidth: 1,
-    borderColor: colors.surfaceBorder,
-  },
   transportGroup: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1949,14 +1920,39 @@ const styles = StyleSheet.create({
   selectionBtnLoop: { backgroundColor: colors.signalActive, borderColor: colors.signalActive },
   selectionBtnText: { color: colors.textPrimary, fontSize: 10, fontWeight: '700' },
   bottomBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm + 4,
+    paddingTop: 6,
+    gap: 6,
     borderTopWidth: 1,
     borderTopColor: colors.surfaceBorder,
     backgroundColor: colors.surface,
+  },
+  bottomTransportRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 4,
+    position: 'relative',
+  },
+  timeDisplayRight: { position: 'absolute', right: spacing.md },
+  timeDisplayLeft: { position: 'absolute', left: spacing.md },
+  bottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    paddingBottom: 4,
+  },
+  bottomRowLefty: { flexDirection: 'row-reverse' },
+  bottomSpacer: { flex: 1 },
+  bottomSpacerEnd: { flex: 1, alignItems: 'flex-end' },
+  bottomShutterBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: colors.surfaceBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   bottomLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   bottomUndoBtn: {
@@ -1979,16 +1975,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceElevated,
   },
   historyText: { color: colors.textSecondary, fontSize: 11, fontFamily: 'monospace' },
-  bottomExportBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: borderRadius.md,
-    backgroundColor: colors.accentPrimary,
-  },
-  bottomExportText: { color: colors.background, fontSize: 13, fontWeight: '700' },
   autosaveIndicator: {
     minWidth: 84,
     flexDirection: 'row',

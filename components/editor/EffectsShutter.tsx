@@ -23,6 +23,9 @@ interface Props {
   onPreview?: (effectId: string, params: Record<string, number>, scope: 'selection' | 'full') => void;
   isPreviewingId?: string | null;
   side?: 'right' | 'left';
+  // Открытие шторки из нижней панели: счётчик тапов (каждое изменение = тогл).
+  openSignal?: number;
+  onOpenChange?: (open: boolean) => void;
 }
 
 export function EffectsShutter({
@@ -32,6 +35,8 @@ export function EffectsShutter({
   onPreview,
   isPreviewingId,
   side = 'right',
+  openSignal,
+  onOpenChange,
 }: Props) {
   const { t } = useLanguage();
   const { width: winW } = useWindowDimensions();
@@ -48,6 +53,16 @@ export function EffectsShutter({
   useEffect(() => {
     openRef.current = open;
   }, [open]);
+  // Кнопка шторки в нижней панели: каждое изменение openSignal — тогл.
+  const lastSignal = useRef(openSignal ?? 0);
+  useEffect(() => {
+    if (openSignal === undefined || openSignal === lastSignal.current) return;
+    lastSignal.current = openSignal;
+    setOpen((v) => !v);
+  }, [openSignal]);
+  useEffect(() => {
+    onOpenChange?.(open);
+  }, [open, onOpenChange]);
 
   const closeAll = () => {
     setOpen(false);
@@ -147,26 +162,6 @@ export function EffectsShutter({
           accessibilityLabel={t('common.close')}
         />
       ) : null}
-
-      {/* Язычок — всегда виден; открытая шторка: тап задвигает */}
-      <View style={[styles.tabWrap, isRight ? { right: 0 } : { left: 0 }]} pointerEvents="box-none">
-        <Pressable
-          style={[styles.tab, isRight ? styles.tabRight : styles.tabLeft]}
-          onPress={() => {
-            diagLog('fx', `shutter:tab:${open ? 'close' : 'open'}`);
-            if (open) closeAll();
-            else setOpen(true);
-          }}
-          hitSlop={8}
-          accessibilityLabel={open ? t('common.close') : t('effects.title')}
-        >
-          <MaterialIcons
-            name={open ? (isRight ? 'chevron-right' : 'chevron-left') : isRight ? 'chevron-left' : 'chevron-right'}
-            size={18}
-            color={colors.accentPrimary}
-          />
-        </Pressable>
-      </View>
 
       {/* Карточка параметров эффекта */}
       {open && activeConfig ? (
@@ -363,18 +358,6 @@ const styles = StyleSheet.create({
   },
   iconBtnActive: { backgroundColor: 'rgba(88,166,255,0.18)' },
   divider: { height: 1, backgroundColor: colors.surfaceBorder, marginVertical: 6, marginHorizontal: 8 },
-  tabWrap: { position: 'absolute', bottom: 108, zIndex: 64 },
-  tab: {
-    width: 24,
-    height: 64,
-    backgroundColor: colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: colors.surfaceBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabRight: { borderTopLeftRadius: 10, borderBottomLeftRadius: 10, borderRightWidth: 0 },
-  tabLeft: { borderTopRightRadius: 10, borderBottomRightRadius: 10, borderLeftWidth: 0 },
   paramsCard: {
     position: 'absolute',
     bottom: 104,
