@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, ScrollView, StyleSheet, Pressable, Switch, Platform } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Pressable, Switch, Platform, PanResponder } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -13,7 +13,7 @@ import * as Clipboard from 'expo-clipboard';
 import { usePhotoAI } from '@/hooks/usePhotoAI';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
-import { useEffect as useEffectRN, useState as useStateRN } from 'react';
+import { useEffect as useEffectRN, useState as useStateRN, useRef } from 'react';
 import {
   getInstalledBuild,
   fetchAndStoreUpdate,
@@ -850,25 +850,53 @@ export default function SettingsScreen() {
 
 function CustomSlider({ value, onValueChange }: { value: number; onValueChange: (v: number) => void }) {
   const steps = [0.4, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9];
+  const trackW = useRef(0);
+  const startX = useRef(0);
+  const lastValue = useRef(value);
+  lastValue.current = value;
   const currentIndex = steps.reduce((closest, step, idx) =>
     Math.abs(step - value) < Math.abs(steps[closest] - value) ? idx : closest, 0
   );
 
+  const applyRatio = (ratio: number) => {
+    if (trackW.current <= 0) return;
+    const clamped = Math.min(1, Math.max(0, ratio));
+    const idx = Math.round(clamped * (steps.length - 1));
+    const next = steps[idx];
+    if (next !== lastValue.current) onValueChange(next);
+  };
+
+  const pan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: (e) => {
+        startX.current = e.nativeEvent.locationX;
+        applyRatio(e.nativeEvent.locationX / trackW.current);
+      },
+      onPanResponderMove: (_e, g) => {
+        applyRatio((startX.current + g.dx) / trackW.current);
+      },
+    })
+  ).current;
+
   return (
-    <View style={sliderStyles.container}>
-      <View style={sliderStyles.track}>
+    <View
+      style={sliderStyles.container}
+      onLayout={(e) => { trackW.current = e.nativeEvent.layout.width; }}
+      {...pan.panHandlers}
+    >
+      <View style={sliderStyles.track} pointerEvents="none">
         <View style={[sliderStyles.fill, { width: `${(currentIndex / (steps.length - 1)) * 100}%` }]} />
       </View>
-      <View style={sliderStyles.stepsRow}>
+      <View style={sliderStyles.stepsRow} pointerEvents="none">
         {steps.map((step, idx) => (
-          <Pressable
+          <View
             key={step}
             style={[
               sliderStyles.stepHit,
               { left: `${(idx / (steps.length - 1)) * 100}%` },
             ]}
-            onPress={() => onValueChange(step)}
-            hitSlop={8}
           >
             <View
               style={[
@@ -877,10 +905,13 @@ function CustomSlider({ value, onValueChange }: { value: number; onValueChange: 
                 idx <= currentIndex && { backgroundColor: getSensitivityColor(step) },
               ]}
             />
-          </Pressable>
+          </View>
         ))}
       </View>
-      <View style={[sliderStyles.thumb, { left: `${(currentIndex / (steps.length - 1)) * 100}%` }]}>
+      <View
+        pointerEvents="none"
+        style={[sliderStyles.thumb, { left: `${(currentIndex / (steps.length - 1)) * 100}%` }]}
+      >
         <View style={[sliderStyles.thumbInner, { backgroundColor: getSensitivityColor(value) }]} />
       </View>
     </View>
