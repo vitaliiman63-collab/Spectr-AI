@@ -41,6 +41,7 @@ export interface UserSession {
   maxConfidence: number;
   preset: string;
   presetColor: string;
+  presetKey?: string;
   source: string;
   createdAt: number;
   audioUri?: string;
@@ -52,6 +53,7 @@ interface RecordingState {
   startedAt: number | null;
   presetLabel: string | null;
   presetColor: string | null;
+  presetKey: string | null;
 }
 
 let recordingState: RecordingState = {
@@ -60,6 +62,7 @@ let recordingState: RecordingState = {
   startedAt: null,
   presetLabel: null,
   presetColor: null,
+  presetKey: null,
 };
 let userSessions: UserSession[] = [];
 const listeners: Set<() => void> = new Set();
@@ -76,7 +79,12 @@ function formatDateTime(d: Date) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function startRecording(source: string, presetLabel: string = 'Recording', presetColor: string = '#58A6FF') {
+export function startRecording(
+  source: string,
+  presetLabel: string = 'Recording',
+  presetColor: string = '#58A6FF',
+  presetKey?: string
+) {
   if (recordingState.isRecording) return;
   recordingState = {
     isRecording: true,
@@ -84,6 +92,7 @@ export function startRecording(source: string, presetLabel: string = 'Recording'
     startedAt: Date.now(),
     presetLabel,
     presetColor,
+    presetKey: presetKey ?? null,
   };
   notify();
 }
@@ -105,12 +114,13 @@ export function stopRecording(audioUri?: string): UserSession | null {
     maxConfidence: 0,
     preset: label,
     presetColor: color,
+    ...(recordingState.presetKey ? { presetKey: recordingState.presetKey } : {}),
     source: src,
     createdAt: Date.now(),
     audioUri,
   };
   userSessions = [session, ...userSessions];
-  recordingState = { isRecording: false, source: null, startedAt: null, presetLabel: null, presetColor: null };
+  recordingState = { isRecording: false, source: null, startedAt: null, presetLabel: null, presetColor: null, presetKey: null };
   persistUserSessions();
   notify();
   return session;

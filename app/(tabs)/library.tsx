@@ -17,7 +17,34 @@ interface Session {
   maxConfidence: number;
   preset: string;
   presetColor: string;
+  presetKey?: string;
   audioUri?: string;
+}
+
+// Сессии, записанные раньше, хранили название строкой (на языке момента записи).
+// Чтобы названия следовали языку интерфейса, узнаём их по сохранённому тексту
+// и подменяем на словарный ключ — для новых записей ключ хранится сразу.
+const LEGACY_PRESET_KEYS: Record<string, string> = {
+  'МОНИТОР В РЕАЛЬНОМ ВРЕМЕНИ': 'studio.liveMonitor',
+  'Монитор в реальном времени': 'studio.liveMonitor',
+  'LIVE MONITOR': 'studio.liveMonitor',
+  'Охота за призраками': 'quickstart.ghostHuntTitle',
+  'Ghost Hunt': 'quickstart.ghostHuntTitle',
+  'Радио-сканер': 'quickstart.radioScanTitle',
+  'Radio Scan': 'quickstart.radioScanTitle',
+  'Научный контроль': 'quickstart.scientificTitle',
+  'Scientific Control': 'quickstart.scientificTitle',
+  'Очистка голоса': 'quickstart.voiceCleanTitle',
+  'Voice Clean': 'quickstart.voiceCleanTitle',
+  'микрофон': 'studio.sourceMic',
+  'microphone': 'studio.sourceMic',
+  'AUX-вход': 'studio.sourceAux',
+  'AUX input': 'studio.sourceAux',
+};
+
+function presetKeyFor(item: Session): string | null {
+  if (item.presetKey) return item.presetKey;
+  return LEGACY_PRESET_KEYS[item.preset] ?? null;
 }
 
 function formatDuration(seconds: number): string {
@@ -46,6 +73,7 @@ export default function LibraryScreen() {
       maxConfidence: s.maxConfidence,
       preset: s.preset,
       presetColor: s.presetColor,
+      presetKey: s.presetKey,
       audioUri: s.audioUri,
     }));
     return userAsSessions;
@@ -99,6 +127,20 @@ export default function LibraryScreen() {
     ]);
   };
 
+  // Заголовок и бейдж карточки следуют языку: для новых записей ключ хранится
+  // в сессии, для старых — узнаём по сохранённому тексту (LEGACY_PRESET_KEYS).
+  const presetTitleFor = (item: Session): string => {
+    const key = presetKeyFor(item);
+    return key ? t(key) : item.preset;
+  };
+
+  const sessionTitleFor = (item: Session): string => {
+    const key = presetKeyFor(item);
+    if (!key) return item.title;
+    const sep = item.title.lastIndexOf(' · ');
+    return sep === -1 ? t(key) : `${t(key)}${item.title.slice(sep)}`;
+  };
+
   const handleOpenSession = (session: Session) => {
     if (selectMode) {
       toggleSelect(session.id);
@@ -108,7 +150,7 @@ export default function LibraryScreen() {
       pathname: '/editor',
       params: {
         id: session.id,
-        title: session.title,
+        title: sessionTitleFor(session),
         duration: session.duration.toString(),
         detections: session.detections.toString(),
         preset: session.preset,
@@ -136,7 +178,7 @@ export default function LibraryScreen() {
       pathname: '/export',
       params: {
         id: session.id,
-        title: session.title,
+        title: sessionTitleFor(session),
         duration: session.duration.toString(),
         detections: session.detections.toString(),
         preset: session.preset,
@@ -171,7 +213,7 @@ export default function LibraryScreen() {
         <View style={{ flex: 1, gap: spacing.sm + 4 }}>
           <View style={styles.cardTop}>
             <View style={styles.cardTitleRow}>
-              <Text style={styles.cardTitle} numberOfLines={1}>{item.title}</Text>
+              <Text style={styles.cardTitle} numberOfLines={1}>{sessionTitleFor(item)}</Text>
               {!selectMode ? (
                 <View style={styles.cardActions}>
                   <Pressable
@@ -196,7 +238,7 @@ export default function LibraryScreen() {
               <Text style={styles.cardDate}>{item.date}</Text>
               <View style={[styles.presetBadge, { backgroundColor: `${item.presetColor}18` }]}>
                 <View style={[styles.presetDot, { backgroundColor: item.presetColor }]} />
-                <Text style={[styles.presetLabel, { color: item.presetColor }]}>{item.preset}</Text>
+                <Text style={[styles.presetLabel, { color: item.presetColor }]}>{presetTitleFor(item)}</Text>
               </View>
             </View>
           </View>

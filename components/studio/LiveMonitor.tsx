@@ -117,7 +117,7 @@ export function LiveMonitor() {
     } else {
       const started = await mic.start('m4a');
       if (started) {
-        rec.startRecording('mic', t('studio.liveMonitor'), '#58A6FF');
+        rec.startRecording('mic', t('studio.liveMonitor'), '#58A6FF', 'studio.liveMonitor');
       } else if (mic.error) {
         showAlert(t('common.error'), micErrorText(mic.error));
       }

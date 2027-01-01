@@ -196,7 +196,7 @@ export default function StudioScreen() {
           const srcLabel = t('studio.sourceMic');
           setRecordSource('mic');
           setRecordStartTime(Date.now());
-          rec.startRecording('mic', srcLabel, '#F85149');
+          rec.startRecording('mic', srcLabel, '#F85149', 'studio.sourceMic');
           showAlert(
             t('studio.recordStartedTitle'),
             t('studio.recordStartedMsg', { src: srcLabel })

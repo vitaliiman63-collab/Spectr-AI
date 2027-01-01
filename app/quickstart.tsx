@@ -76,6 +76,15 @@ export default function QuickStartScreen() {
     }
   };
 
+  const getPresetKey = (id: PresetData['id']) => {
+    switch (id) {
+      case 'ghost_hunt': return 'quickstart.ghostHuntTitle';
+      case 'radio_scan': return 'quickstart.radioScanTitle';
+      case 'scientific': return 'quickstart.scientificTitle';
+      case 'voice_clean': return 'quickstart.voiceCleanTitle';
+    }
+  };
+
   const getPresetDesc = (id: PresetData['id']) => {
     switch (id) {
       case 'ghost_hunt': return t('quickstart.ghostHuntDesc');
@@ -113,7 +122,7 @@ export default function QuickStartScreen() {
       return;
     }
     if (!rec.isRecording) {
-      rec.startRecording(`quickstart:${preset.id}`, getPresetTitle(preset.id), preset.color);
+      rec.startRecording(`quickstart:${preset.id}`, getPresetTitle(preset.id), preset.color, getPresetKey(preset.id));
     }
     showAlert(
       t('quickstart.sessionStartedTitle'),
