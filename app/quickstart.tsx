@@ -9,8 +9,10 @@ import { useLanguage } from '@/hooks/useLanguage';
 import { useRecordingSessions } from '@/hooks/useRecordingSessions';
 import { useAudioRecorder } from '@/hooks/useAudioRecorder';
 import { engineStart, engineStop } from '@/services/signalEngine';
+import { DragSlider } from '@/components/common/DragSlider';
 
-const DWELL_OPTIONS = [100, 200, 300, 400, 500];
+const DWELL_MIN_MS = 100;
+const DWELL_MAX_MS = 500;
 const DEFAULT_DWELL_MS = 200;
 
 interface PresetData {
@@ -37,20 +39,16 @@ export default function QuickStartScreen() {
   // Единый движок записи: LiveMonitor на главном экране увидит ту же запись
   const mic = useAudioRecorder();
   const [dwellMs, setDwellMs] = useState(DEFAULT_DWELL_MS);
+  const [cansMode, setCansMode] = useState(true); // true = canned (offline), false = internet
   const [engineError, setEngineError] = useState(false);
   // Какой пресет сейчас звучит (для перезапуска при смене dwell)
   const activePresetRef = useRef<PresetData['id'] | null>(null);
   const dwellRef = useRef(dwellMs);
   dwellRef.current = dwellMs;
+  const cansModeRef = useRef(cansMode);
+  cansModeRef.current = cansMode;
 
-  const signalFor = (id: PresetData['id']) => {
-    switch (id) {
-      case 'ghost_hunt': return 'white' as const;
-      case 'radio_scan': return 'fm_scan' as const;
-      case 'scientific': return 'pink' as const;
-      case 'voice_clean': return null;
-    }
-  };
+  const radioSignal = (cans: boolean) => (cans ? 'radio_cans' as const : 'radio_net' as const);
 
   const presetConfig = (id: PresetData['id'], dwell: number) => {
     switch (id) {
@@ -58,7 +56,7 @@ export default function QuickStartScreen() {
         return [t('quickstart.cfgGhostGenerator'), t('quickstart.cfgGhostAmplitude'), t('quickstart.cfgGhostFilters'), t('quickstart.cfgGhostAi')];
       case 'radio_scan':
         return [
-          t('quickstart.cfgRadioGenerator', { ms: dwell }),
+          cans ? t('quickstart.cfgRadioGeneratorCans') : t('quickstart.cfgRadioGeneratorNet'),
           t('quickstart.cfgRadioAmplitude'),
           t('quickstart.cfgRadioFilters'),
           t('quickstart.cfgRadioAi'),
@@ -79,11 +77,20 @@ export default function QuickStartScreen() {
     }
   }, [rec.isRecording]);
 
-  // Смена шага сканера на ходу: перезапускаем сигнал с новым dwell
-  const handleDwellChange = (ms: number) => {
-    setDwellMs(ms);
+  // Смена шага на ходу: применяем при отпускании ползунка — сигнал перезапускается
+  const handleDwellCommit = (ms: number) => {
+    const value = Math.max(DWELL_MIN_MS, Math.min(DWELL_MAX_MS, ms));
+    setDwellMs(value);
     if (rec.isRecording && activePresetRef.current === 'radio_scan') {
-      void engineStart('fm_scan', { dwellMs: ms });
+      void engineStart(radioSignal(cansModeRef.current), { dwellMs: value });
+    }
+  };
+
+  // Смена источника на ходу: банка ↔ интернет
+  const handleSourceChange = (cans: boolean) => {
+    setCansMode(cans);
+    if (rec.isRecording && activePresetRef.current === 'radio_scan') {
+      void engineStart(radioSignal(cans), { dwellMs: dwellRef.current });
     }
   };
 
@@ -133,7 +140,7 @@ export default function QuickStartScreen() {
       return;
     }
     // Сигнал пресета звучит из динамика, микрофон его записывает — настоящая сессия
-    const signal = signalFor(preset.id);
+    const signal = preset.id === 'radio_scan' ? radioSignal(cansModeRef.current) : (preset.id === 'ghost_hunt' ? 'white' as const : preset.id === 'scientific' ? 'pink' as const : null);
     let engineOk = true;
     if (signal) {
       engineOk = await engineStart(signal, { dwellMs: dwellRef.current });
@@ -154,11 +161,8 @@ export default function QuickStartScreen() {
     if (!rec.isRecording) {
       rec.startRecording(`quickstart:${preset.id}`, getPresetTitle(preset.id), preset.color, getPresetKey(preset.id));
     }
-    showAlert(
-      t('quickstart.sessionStartedTitle'),
-      t('quickstart.sessionStartedMsg', { name: getPresetTitle(preset.id), gen: presetConfig(preset.id, dwellRef.current)[0] }),
-      [{ text: t('quickstart.goToStudio'), onPress: () => router.replace('/(tabs)') }]
-    );
+    // Сразу в Студию: там запись уже идёт, монитор и кнопка остановки под рукой
+    router.replace('/(tabs)');
   };
 
   return (
@@ -192,7 +196,9 @@ export default function QuickStartScreen() {
             noiseType={getPresetNoise(preset.id)}
             config={presetConfig(preset.id, dwellMs)}
             dwellMs={dwellMs}
-            onDwellChange={handleDwellChange}
+            cansMode={cansMode}
+            onDwellCommit={handleDwellCommit}
+            onSourceChange={handleSourceChange}
             dwellActive={rec.isRecording && activePresetRef.current === 'radio_scan'}
             engineError={engineError}
             onLaunch={handleLaunch}
@@ -211,7 +217,9 @@ function PresetCard({
   noiseType,
   config,
   dwellMs,
-  onDwellChange,
+  cansMode,
+  onDwellCommit,
+  onSourceChange,
   dwellActive,
   engineError,
   onLaunch,
@@ -223,7 +231,9 @@ function PresetCard({
   noiseType: string;
   config: [string, string, string, string];
   dwellMs: number;
-  onDwellChange: (ms: number) => void;
+  cansMode: boolean;
+  onDwellCommit: (ms: number) => void;
+  onSourceChange: (cans: boolean) => void;
   dwellActive: boolean;
   engineError: boolean;
   onLaunch: (p: PresetData) => void;
@@ -245,28 +255,42 @@ function PresetCard({
 
       {preset.id === 'radio_scan' ? (
         <View style={styles.dwellBlock}>
-          <Text style={styles.dwellLabel}>{t('quickstart.dwellLabel')}</Text>
+          <Text style={styles.dwellLabel}>{t('quickstart.srcLabel')}</Text>
           <View style={styles.dwellRow}>
-            {DWELL_OPTIONS.map((ms) => (
-              <Pressable
-                key={ms}
-                onPress={() => onDwellChange(ms)}
-                style={[
-                  styles.dwellChip,
-                  dwellMs === ms && styles.dwellChipActive,
-                ]}
-              >
-                <Text style={[
-                  styles.dwellChipText,
-                  dwellMs === ms && styles.dwellChipTextActive,
-                ]}>
-                  {t('quickstart.dwellMs', { ms })}
-                </Text>
-              </Pressable>
-            ))}
+            <Pressable
+              onPress={() => onSourceChange(true)}
+              style={[styles.dwellChip, cansMode && styles.dwellChipActive]}
+            >
+              <Text style={[styles.dwellChipText, cansMode && styles.dwellChipTextActive]}>
+                {t('quickstart.srcCans')}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => onSourceChange(false)}
+              style={[styles.dwellChip, !cansMode && styles.dwellChipActive]}
+            >
+              <Text style={[styles.dwellChipText, !cansMode && styles.dwellChipTextActive]}>
+                {t('quickstart.srcNet')}
+              </Text>
+            </Pressable>
           </View>
+          <View style={styles.amplitudeHeader}>
+            <Text style={styles.dwellLabel}>{t('quickstart.dwellLabel')}</Text>
+            <Text style={styles.dwellValue}>{t('quickstart.dwellMs', { ms: dwellMs })}</Text>
+          </View>
+          <DragSlider
+            value={dwellMs}
+            min={DWELL_MIN_MS}
+            max={DWELL_MAX_MS}
+            onChange={(v) => setDwellMs(v)}
+            onCommit={(v) => onDwellCommit(v)}
+            color="#58A6FF"
+          />
           {dwellActive ? (
             <Text style={styles.dwellHint}>{t('quickstart.dwellLiveHint')}</Text>
+          ) : null}
+          {!cansMode ? (
+            <Text style={styles.dwellHint}>{t('quickstart.netSlowHint')}</Text>
           ) : null}
         </View>
       ) : null}
@@ -353,6 +377,7 @@ const styles = StyleSheet.create({
   dwellChipActive: { borderColor: '#58A6FF', backgroundColor: '#58A6FF20' },
   dwellChipText: { color: colors.textSecondary, fontSize: 12, fontFamily: 'monospace' },
   dwellChipTextActive: { color: '#58A6FF', fontWeight: '700' },
+  dwellValue: { color: colors.textPrimary, fontSize: 12, fontFamily: 'monospace' },
   dwellHint: { color: colors.textMuted, fontSize: 11 },
   engineErrorText: { color: colors.aiHighConfidence, fontSize: 12, lineHeight: 17 },
   configRow: { flexDirection: 'row', gap: spacing.sm },

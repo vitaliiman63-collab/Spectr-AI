@@ -8,7 +8,7 @@ import { useLanguage } from '@/hooks/useLanguage';
 
 // Инструкция по применению обновляется при каждом изменении приложения.
 // GUIDE_VERSION пишется в шапке экрана — пользователь видит актуальность.
-const GUIDE_VERSION = 'v26 · 01.01.2027';
+const GUIDE_VERSION = 'v27 · 01.01.2027';
 
 interface GuideSection {
   icon: keyof typeof MaterialIcons.glyphMap;
@@ -23,7 +23,7 @@ const GUIDE_RU: GuideSection[] = [
     color: '#58A6FF',
     title: 'С ЧЕГО НАЧАТЬ (главный экран)',
     items: [
-      '«Быстрый старт» — подсказки и готовые пресеты записи.',
+      '«Быстрый старт» — готовые пресеты записи: «Запустить сессию» включает сигнал из динамика и сразу пишет микрофон, затем открывает Студию, где запись уже идёт; после остановки запись попадает в библиотеку. «Радио-сканер»: два источника — «Банка (офлайн)» (5 синтетических станций-псевдоголосов, куски в случайном порядке) и «Интернет-радио» (живые станции из вшитого списка, нужен интернет). Шаг переключения — ползунок 100–500 мс, меняется и до, и во время записи. Псевдоголоса — синтетика, не настоящий язык.',
       '«Импорт медиа» — загрузить свой аудиофайл с телефона.',
       '«Записать микрофон» — обычная запись голоса или окружения.',
       '«Записать AUX» — запись с внешнего источника.',
@@ -148,7 +148,7 @@ const GUIDE_EN: GuideSection[] = [
     color: '#58A6FF',
     title: 'GETTING STARTED (Home tab)',
     items: [
-      'Quick Start — ready-made recording presets: «Launch session» turns the signal on through the speaker and records the microphone right away. «Radio Scan» has a scan step selector on its card: 100–500 ms, changeable before and during a session; a session records 30 seconds, stop it on the Home tab.',
+      'Quick Start — ready-made recording presets: «Launch session» turns the signal on through the speaker and records the microphone right away, then opens the Studio where recording is already running; after you stop it, the recording lands in the Library. «Radio Scan»: two sources — «Canned (offline)» (5 synthetic pseudo-voice stations, chunks in random order) and «Internet radio» (live stations from the built-in list, needs internet). Scan step — a slider 100–500 ms, changeable before and during a session. The pseudo-voices are synthetic, not a real language.',
       'Import Media — load your own audio file from the phone.',
       'Record Microphone — record your voice or surroundings.',
       'Record AUX — record from an external source.',

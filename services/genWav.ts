@@ -108,11 +108,68 @@ async function ensureGenWav(type: string, toneFreq: number): Promise<string | nu
   }
 }
 
-// Симуляция FM-сканера: цепочка «каналов» (24 шт). Каждый dwell-интервал — либо
-// тишина (не поймали станцию), либо тон со случайной частотой с короткими
-// спадами — на слух это переключение каналов приёмника. dwell регулируемый.
-export async function ensureFmScanWav(dwellMs: number): Promise<string | null> {
-  const key = `fm_scan_${Math.round(dwellMs)}`;
+// «Консервная банка»: 5 синтетических станций-псевдоголосов. Это синтетика,
+// не настоящий язык: у каждой станции своя высота «голоса» и темп слогов,
+// звучит как бормотание на непонятном языке. Куски по dwell-интервалу
+// перемешиваются в случайном порядке (например 1-3-2-5-4).
+const STATION_F0 = [88, 118, 150, 196, 245];
+const STATION_RATE = [1.0, 0.8, 1.25, 0.9, 1.15];
+
+function buildCansSamples(dwellMs: number): Int16Array {
+  const sr = GEN_SAMPLE_RATE;
+  const loopSec = 8;
+  const n = Math.round(loopSec * sr);
+  const samples = new Int16Array(n);
+  let idx = 0;
+  while (idx < n) {
+    const st = Math.floor(Math.random() * STATION_F0.length);
+    const chunkLen = Math.round((dwellMs / 1000) * sr);
+    const rate = STATION_RATE[st];
+    const base = STATION_F0[st];
+    let pos = 0;
+    let syllLeft = 0, syllTotal = 0;
+    let noiseLeft = 0;
+    let f0 = base;
+    while (pos < chunkLen && idx < n) {
+      if (syllLeft <= 0 && noiseLeft <= 0) {
+        const roll = Math.random();
+        if (roll < 0.18) {
+          // согласный-шум
+          noiseLeft = Math.max(1, Math.round(sr * (0.015 + Math.random() * 0.03)));
+        } else if (roll < 0.3) {
+          // пауза между слогами
+          const pause = Math.max(1, Math.round(sr * (0.03 + Math.random() * 0.05) / rate));
+          for (let i = 0; i < pause && idx < n; i++, idx++, pos++) samples[idx] = 0;
+          continue;
+        } else {
+          syllTotal = Math.max(1, Math.round(sr * (0.09 + Math.random() * 0.2) / rate));
+          syllLeft = syllTotal;
+          f0 = base * (0.85 + Math.random() * 0.35);
+        }
+      }
+      let v = 0;
+      if (syllLeft > 0) {
+        const env = Math.sin((Math.PI * (syllTotal - syllLeft)) / syllTotal);
+        let s = 0;
+        for (let k = 1; k <= 7; k++) {
+          s += Math.sin((2 * Math.PI * f0 * k * pos) / sr) / Math.pow(k, 1.6);
+        }
+        v = s * env * 0.4;
+        syllLeft--;
+      } else if (noiseLeft > 0) {
+        v = (Math.random() * 2 - 1) * 0.5;
+        noiseLeft--;
+      }
+      samples[idx] = Math.round(Math.max(-1, Math.min(1, v)) * 26000);
+      idx++;
+      pos++;
+    }
+  }
+  return samples;
+}
+
+export async function ensureRadioCansWav(dwellMs: number): Promise<string | null> {
+  const key = `radio_cans_${Math.round(dwellMs)}`;
   const cached = wavFiles.get(key);
   if (cached) return cached;
   try {
@@ -121,26 +178,8 @@ export async function ensureFmScanWav(dwellMs: number): Promise<string | null> {
     const fileUri = `${dir}spectrai_gen_${key}.wav`;
     const info = await FileSystem.getInfoAsync(fileUri);
     if (!info.exists) {
-      const sr = GEN_SAMPLE_RATE;
-      const channels = 24;
-      const n = Math.round(channels * (dwellMs / 1000) * sr);
-      const samples = new Int16Array(n);
-      let idx = 0;
-      for (let c = 0; c < channels; c++) {
-        const len = Math.round((dwellMs / 1000) * sr);
-        const station = Math.random() < 0.5;
-        const f = station ? 250 + Math.random() * 2600 : 0;
-        const fade = Math.max(1, Math.round(len * 0.12));
-        for (let i = 0; i < len && idx < n; i++, idx++) {
-          let v = 0;
-          if (station) {
-            const env = i < fade ? i / fade : i > len - fade ? (len - i) / fade : 1;
-            v = (Math.sin((2 * Math.PI * f * i) / sr) * 0.85 + (Math.random() * 2 - 1) * 0.15) * env;
-          }
-          samples[idx] = Math.round(v * 26000);
-        }
-      }
-      await FileSystem.writeAsStringAsync(fileUri, encodeWav(samples, sr), { encoding: FileSystem.EncodingType.Base64 });
+      const samples = buildCansSamples(dwellMs);
+      await FileSystem.writeAsStringAsync(fileUri, encodeWav(samples, GEN_SAMPLE_RATE), { encoding: FileSystem.EncodingType.Base64 });
     }
     wavFiles.set(key, fileUri);
     return fileUri;

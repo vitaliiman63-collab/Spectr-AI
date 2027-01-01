@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2027-01-01T22:52:00Z",
+  "updated": "2027-01-01T23:14:00Z",
   "sections": [
     {
       "id": "photo",
@@ -45,8 +45,8 @@
       "en": "Audio",
       "steps": [
         {
-          "ru": "Пресеты Быстрого старта: настоящий звук, у радиосканера — настраиваемый шаг",
-          "en": "Quick Start presets: real sound, radio scan with adjustable step",
+          "ru": "Радиосканер: банка с псевдоголосами + интернет-радио, шаг — ползунок",
+          "en": "Radio scan: canned pseudo-voices + internet radio, slider step",
           "status": "done"
         },
         {
